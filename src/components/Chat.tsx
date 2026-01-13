@@ -2,6 +2,8 @@ import { useState, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { save } from "@tauri-apps/plugin-dialog";
+import FileBrowser, { SelectedFile } from "./FileBrowser";
+import { config } from "../config";
 import "./Chat.css";
 
 interface Message {
@@ -9,6 +11,7 @@ interface Message {
   role: "user" | "assistant";
   content: string;
   timestamp: Date;
+  files?: SelectedFile[];
 }
 
 interface Conversation {
@@ -30,6 +33,8 @@ function Chat({ username }: ChatProps) {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [selectedModel, setSelectedModel] = useState<"claude" | "gpt" | "gemini">("claude");
+  const [selectedFiles, setSelectedFiles] = useState<SelectedFile[]>([]);
+  const [showFileBrowser, setShowFileBrowser] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -84,13 +89,63 @@ function Chat({ username }: ChatProps) {
     }
   };
 
-  const mockAIResponse = (userMessage: string, model: string): string => {
-    const responses = {
-      claude: `Hello! I'm Claude (mocked). You said: "${userMessage}". This is a simulated response. Once the backend is connected, I'll provide real AI-powered responses!`,
-      gpt: `Hi! I'm GPT (mocked). You asked: "${userMessage}". This is a test response. Real responses will come when the backend is integrated.`,
-      gemini: `Hey! I'm Gemini (mocked). Your message was: "${userMessage}". This is a placeholder response until the backend is connected.`,
+  const getApiKey = async (model: string): Promise<string> => {
+    try {
+      const key = await invoke<string>("get_api_key", { provider: model === "claude" ? "anthropic" : model === "gpt" ? "openai" : "google" });
+      return key;
+    } catch (error) {
+      console.error("Failed to get API key:", error);
+      return "";
+    }
+  };
+
+  const callBackendAPI = async (userMessage: string, files: SelectedFile[]): Promise<string> => {
+    const apiKey = await getApiKey(selectedModel);
+
+    if (!apiKey) {
+      throw new Error(`No API key found for ${selectedModel}. Please add your API key in Settings.`);
+    }
+
+    // Convert conversation history to backend format
+    const history = currentConversation?.messages.map(msg => ({
+      role: msg.role,
+      content: msg.content,
+    })) || [];
+
+    // Prepare file context
+    const fileContext = files.map(file => ({
+      name: file.name,
+      path: file.path,
+      content: file.content || "",
+    }));
+
+    const requestBody = {
+      message: userMessage,
+      model: selectedModel,
+      api_key: apiKey,
+      conversation_history: history,
+      model_config: {
+        temperature: 0.7,
+        max_tokens: 2048,
+      },
+      files: fileContext,
     };
-    return responses[model as keyof typeof responses];
+
+    const response = await fetch(`${config.BACKEND_URL}${config.API_ENDPOINTS.CHAT_SEND}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(requestBody),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({ detail: "Unknown error" }));
+      throw new Error(errorData.detail || `API request failed with status ${response.status}`);
+    }
+
+    const data = await response.json();
+    return data.content;
   };
 
   const generateConversationTitle = (firstMessage: string): string => {
@@ -107,7 +162,10 @@ function Chat({ username }: ChatProps) {
       role: "user",
       content: input.trim(),
       timestamp: new Date(),
+      files: selectedFiles.length > 0 ? [...selectedFiles] : undefined,
     };
+
+    const messagesToSend = selectedFiles.length > 0 ? [...selectedFiles] : [];
 
     // Create new conversation if needed
     if (!currentConversation) {
@@ -128,22 +186,40 @@ function Chat({ username }: ChatProps) {
     }
 
     setInput("");
+    setSelectedFiles([]); // Clear selected files after sending
     setIsLoading(true);
 
-    // Simulate API delay
-    setTimeout(() => {
+    try {
+      // Call the backend API
+      const aiResponse = await callBackendAPI(userMessage.content, messagesToSend);
+
       const aiMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: mockAIResponse(userMessage.content, selectedModel),
+        content: aiResponse,
         timestamp: new Date(),
       };
 
       setCurrentConversation((prev) =>
         prev ? { ...prev, messages: [...prev.messages, aiMessage] } : null
       );
+    } catch (error: any) {
+      console.error("Failed to get AI response:", error);
+
+      // Show error message to user
+      const errorMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "assistant",
+        content: `❌ Error: ${error.message || "Failed to get response from AI. Please check your API key and backend connection."}`,
+        timestamp: new Date(),
+      };
+
+      setCurrentConversation((prev) =>
+        prev ? { ...prev, messages: [...prev.messages, errorMessage] } : null
+      );
+    } finally {
       setIsLoading(false);
-    }, 1000);
+    }
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
@@ -308,23 +384,35 @@ function Chat({ username }: ChatProps) {
 
       {/* Main Chat Area */}
       <div className="chat-main">
-        {/* Export Buttons */}
-        {currentConversation && currentConversation.messages.length > 0 && (
-          <div className="chat-toolbar">
-            <button className="toolbar-button" onClick={exportAsJSON} title="Export as JSON">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
-              </svg>
-              JSON
-            </button>
-            <button className="toolbar-button" onClick={exportAsMarkdown} title="Export as Markdown">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
-              </svg>
-              Markdown
-            </button>
-          </div>
-        )}
+        {/* Export Buttons and File Browser Toggle */}
+        <div className="chat-toolbar">
+          {currentConversation && currentConversation.messages.length > 0 && (
+            <>
+              <button className="toolbar-button" onClick={exportAsJSON} title="Export as JSON">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+                </svg>
+                JSON
+              </button>
+              <button className="toolbar-button" onClick={exportAsMarkdown} title="Export as Markdown">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+                </svg>
+                Markdown
+              </button>
+            </>
+          )}
+          <button
+            className={`toolbar-button ${showFileBrowser ? "active" : ""}`}
+            onClick={() => setShowFileBrowser(!showFileBrowser)}
+            title="Toggle file browser"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+            </svg>
+            Files {selectedFiles.length > 0 && `(${selectedFiles.length})`}
+          </button>
+        </div>
 
         <div className="chat-messages">
           {!currentConversation || currentConversation.messages.length === 0 ? (
@@ -356,6 +444,17 @@ function Chat({ username }: ChatProps) {
                       </span>
                     </div>
                     <div className="message-text">{message.content}</div>
+                    {message.files && message.files.length > 0 && (
+                      <div className="message-files">
+                        <div className="files-header">📎 Attached Files ({message.files.length}):</div>
+                        {message.files.map((file, idx) => (
+                          <div key={idx} className="attached-file">
+                            <span className="file-icon">📄</span>
+                            <span className="file-name">{file.name}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -408,6 +507,14 @@ function Chat({ username }: ChatProps) {
           </div>
         </div>
       </div>
+
+      {/* File Browser Panel */}
+      {showFileBrowser && (
+        <FileBrowser
+          onFilesSelected={setSelectedFiles}
+          selectedFiles={selectedFiles}
+        />
+      )}
     </div>
   );
 }

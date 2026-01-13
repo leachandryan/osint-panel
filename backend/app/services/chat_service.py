@@ -22,7 +22,8 @@ class ChatService:
         response = await provider.chat(
             message=request.message,
             history=request.conversation_history,
-            config=request.model_config
+            config=request.model_config,
+            files=request.files
         )
         return response
 
@@ -36,6 +37,7 @@ class ChatService:
         async for chunk in provider.chat_stream(
             message=request.message,
             history=request.conversation_history,
-            config=request.model_config
+            config=request.model_config,
+            files=request.files
         ):
             yield chunk

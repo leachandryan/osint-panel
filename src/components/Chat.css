@@ -498,3 +498,52 @@
 .toolbar-button svg {
   flex-shrink: 0;
 }
+
+.toolbar-button.active {
+  background: #2d2d3d;
+  border-color: #646cff;
+  color: #fff;
+}
+
+/* File Attachments */
+.message-files {
+  margin-top: 12px;
+  padding: 12px;
+  background: #1a1a1a;
+  border: 1px solid #333;
+  border-radius: 8px;
+}
+
+.files-header {
+  color: #888;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.attached-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #252525;
+  border-radius: 6px;
+  margin-bottom: 4px;
+}
+
+.attached-file:last-child {
+  margin-bottom: 0;
+}
+
+.file-icon {
+  font-size: 14px;
+}
+
+.file-name {
+  color: #ddd;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

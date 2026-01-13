@@ -315,6 +315,86 @@ fn delete_conversation(app_handle: tauri::AppHandle, conversation_id: String) ->
     Ok(())
 }
 
+#[derive(Serialize)]
+struct FileEntry {
+    name: String,
+    path: String,
+    is_dir: bool,
+    size: Option<u64>,
+}
+
+#[tauri::command]
+fn read_directory(path: String) -> Result<Vec<FileEntry>, String> {
+    let dir_path = PathBuf::from(&path);
+
+    if !dir_path.exists() {
+        return Err(format!("Path does not exist: {}", path));
+    }
+
+    if !dir_path.is_dir() {
+        return Err(format!("Path is not a directory: {}", path));
+    }
+
+    let entries = fs::read_dir(&dir_path)
+        .map_err(|e| format!("Failed to read directory: {}", e))?;
+
+    let mut files = Vec::new();
+
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Failed to read entry: {}", e))?;
+        let metadata = entry.metadata().map_err(|e| format!("Failed to read metadata: {}", e))?;
+        let path_str = entry.path().to_string_lossy().to_string();
+        let name = entry.file_name().to_string_lossy().to_string();
+
+        // Skip hidden files and common ignore patterns
+        if name.starts_with('.') || name == "node_modules" || name == "target" || name == "__pycache__" {
+            continue;
+        }
+
+        files.push(FileEntry {
+            name,
+            path: path_str,
+            is_dir: metadata.is_dir(),
+            size: if metadata.is_file() { Some(metadata.len()) } else { None },
+        });
+    }
+
+    // Sort: directories first, then files, alphabetically
+    files.sort_by(|a, b| {
+        match (a.is_dir, b.is_dir) {
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+        }
+    });
+
+    Ok(files)
+}
+
+#[tauri::command]
+fn read_file_content(path: String) -> Result<String, String> {
+    let file_path = PathBuf::from(&path);
+
+    if !file_path.exists() {
+        return Err(format!("File does not exist: {}", path));
+    }
+
+    if !file_path.is_file() {
+        return Err(format!("Path is not a file: {}", path));
+    }
+
+    // Check file size (limit to 10MB for safety)
+    let metadata = fs::metadata(&file_path)
+        .map_err(|e| format!("Failed to read metadata: {}", e))?;
+
+    if metadata.len() > 10 * 1024 * 1024 {
+        return Err("File is too large (max 10MB)".to_string());
+    }
+
+    fs::read_to_string(&file_path)
+        .map_err(|e| format!("Failed to read file: {}", e))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -332,7 +412,9 @@ pub fn run() {
             logout_user,
             save_conversation,
             get_conversations,
-            delete_conversation
+            delete_conversation,
+            read_directory,
+            read_file_content
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
