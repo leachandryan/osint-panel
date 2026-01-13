@@ -1,7 +1,27 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import "./FileBrowser.css";
+import {
+  Box,
+  Typography,
+  Button,
+  List,
+  ListItem,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
+  Paper,
+  Chip,
+  CircularProgress,
+  IconButton,
+  Divider,
+} from "@mui/material";
+import FolderIcon from "@mui/icons-material/Folder";
+import FolderOpenIcon from "@mui/icons-material/FolderOpen";
+import InsertDriveFileIcon from "@mui/icons-material/InsertDriveFile";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import ClearIcon from "@mui/icons-material/Clear";
+import CreateNewFolderIcon from "@mui/icons-material/CreateNewFolder";
 
 interface FileEntry {
   name: string;
@@ -57,12 +77,10 @@ function FileBrowser({ onFilesSelected, selectedFiles }: FileBrowserProps) {
 
   const handleDirectoryClick = async (entry: FileEntry) => {
     if (expandedDirs.has(entry.path)) {
-      // Collapse
       const newExpanded = new Set(expandedDirs);
       newExpanded.delete(entry.path);
       setExpandedDirs(newExpanded);
     } else {
-      // Expand
       const newExpanded = new Set(expandedDirs);
       newExpanded.add(entry.path);
       setExpandedDirs(newExpanded);
@@ -72,14 +90,11 @@ function FileBrowser({ onFilesSelected, selectedFiles }: FileBrowserProps) {
 
   const handleFileClick = async (entry: FileEntry) => {
     try {
-      // Check if already selected
-      const isSelected = selectedFiles.some(f => f.path === entry.path);
+      const isSelected = selectedFiles.some((f) => f.path === entry.path);
 
       if (isSelected) {
-        // Deselect
-        onFilesSelected(selectedFiles.filter(f => f.path !== entry.path));
+        onFilesSelected(selectedFiles.filter((f) => f.path !== entry.path));
       } else {
-        // Load file content and add to selection
         const content = await invoke<string>("read_file_content", { path: entry.path });
         const newFile: SelectedFile = {
           path: entry.path,
@@ -149,79 +164,137 @@ function FileBrowser({ onFilesSelected, selectedFiles }: FileBrowserProps) {
   };
 
   const isFileSelected = (path: string) => {
-    return selectedFiles.some(f => f.path === path);
+    return selectedFiles.some((f) => f.path === path);
   };
 
   return (
-    <div className="file-browser">
-      <div className="file-browser-header">
-        <h3>File Browser</h3>
-        <button className="select-dir-button" onClick={handleSelectDirectory}>
-          Open Folder
-        </button>
-      </div>
+    <Paper
+      elevation={3}
+      sx={{
+        width: 350,
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        bgcolor: 'background.paper',
+      }}
+    >
+      <Box sx={{ p: 2, borderBottom: 1, borderColor: 'divider' }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+          <Typography variant="h6" fontWeight="600">
+            File Browser
+          </Typography>
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={<CreateNewFolderIcon />}
+            onClick={handleSelectDirectory}
+          >
+            Open Folder
+          </Button>
+        </Box>
 
-      {currentPath && (
-        <div className="current-path">
-          <span className="path-label">Current:</span>
-          <span className="path-value" title={currentPath}>
-            {currentPath.split('/').pop() || currentPath}
-          </span>
-          <button className="add-all-button" onClick={handleAddWholeDirectory} disabled={loading}>
-            Add All Files
-          </button>
-        </div>
-      )}
-
-      {loading && <div className="loading-message">Loading...</div>}
-
-      {!currentPath && !loading && (
-        <div className="empty-state">
-          <p>No folder selected</p>
-          <p className="empty-hint">Click "Open Folder" to browse files</p>
-        </div>
-      )}
-
-      {currentPath && entries.length > 0 && (
-        <div className="file-list">
-          {entries.map((entry) => (
-            <div
-              key={entry.path}
-              className={`file-entry ${isFileSelected(entry.path) ? "selected" : ""} ${
-                entry.is_dir ? "directory" : "file"
-              }`}
-              onClick={() => entry.is_dir ? handleDirectoryClick(entry) : handleFileClick(entry)}
+        {currentPath && (
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="caption" color="text.secondary" display="block" gutterBottom>
+              Current folder:
+            </Typography>
+            <Chip
+              label={currentPath.split('/').pop() || currentPath}
+              size="small"
+              sx={{ maxWidth: '100%' }}
+              title={currentPath}
+            />
+            <Button
+              variant="outlined"
+              size="small"
+              fullWidth
+              sx={{ mt: 1 }}
+              onClick={handleAddWholeDirectory}
+              disabled={loading}
             >
-              <span className="file-icon">
-                {entry.is_dir ? (
-                  expandedDirs.has(entry.path) ? "📂" : "📁"
-                ) : (
-                  "📄"
-                )}
-              </span>
-              <span className="file-name">{entry.name}</span>
-              {!entry.is_dir && entry.size !== undefined && (
-                <span className="file-size">{formatFileSize(entry.size)}</span>
-              )}
-              {isFileSelected(entry.path) && (
-                <span className="selected-indicator">✓</span>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+              Add All Files
+            </Button>
+          </Box>
+        )}
+      </Box>
+
+      <Box sx={{ flex: 1, overflow: 'auto' }}>
+        {loading && (
+          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', py: 4 }}>
+            <CircularProgress size={30} />
+          </Box>
+        )}
+
+        {!currentPath && !loading && (
+          <Box sx={{ textAlign: 'center', py: 6, px: 3 }}>
+            <FolderIcon sx={{ fontSize: 64, color: 'text.secondary', mb: 2 }} />
+            <Typography variant="body1" color="text.secondary" gutterBottom>
+              No folder selected
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Click "Open Folder" to browse files
+            </Typography>
+          </Box>
+        )}
+
+        {currentPath && entries.length > 0 && !loading && (
+          <List dense>
+            {entries.map((entry) => (
+              <ListItem
+                key={entry.path}
+                disablePadding
+                secondaryAction={
+                  isFileSelected(entry.path) && (
+                    <CheckCircleIcon color="primary" fontSize="small" />
+                  )
+                }
+              >
+                <ListItemButton
+                  onClick={() =>
+                    entry.is_dir ? handleDirectoryClick(entry) : handleFileClick(entry)
+                  }
+                  selected={isFileSelected(entry.path)}
+                >
+                  <ListItemIcon sx={{ minWidth: 40 }}>
+                    {entry.is_dir ? (
+                      expandedDirs.has(entry.path) ? (
+                        <FolderOpenIcon />
+                      ) : (
+                        <FolderIcon />
+                      )
+                    ) : (
+                      <InsertDriveFileIcon fontSize="small" />
+                    )}
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={entry.name}
+                    secondary={!entry.is_dir && entry.size ? formatFileSize(entry.size) : null}
+                    primaryTypographyProps={{ variant: 'body2' }}
+                    secondaryTypographyProps={{ variant: 'caption' }}
+                  />
+                </ListItemButton>
+              </ListItem>
+            ))}
+          </List>
+        )}
+      </Box>
 
       {selectedFiles.length > 0 && (
-        <div className="selected-files-summary">
-          <div className="summary-header">
-            <span>{selectedFiles.length} file{selectedFiles.length !== 1 ? 's' : ''} selected</span>
-            <button className="clear-selection" onClick={() => onFilesSelected([])}>
-              Clear All
-            </button>
-          </div>
-        </div>
+        <>
+          <Divider />
+          <Box sx={{ p: 2, bgcolor: 'background.default' }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Typography variant="body2" color="text.secondary">
+                {selectedFiles.length} file{selectedFiles.length !== 1 ? 's' : ''} selected
+              </Typography>
+              <IconButton size="small" onClick={() => onFilesSelected([])} title="Clear all">
+                <ClearIcon fontSize="small" />
+              </IconButton>
+            </Box>
+          </Box>
+        </>
       )}
-    </div>
+    </Paper>
   );
 }
 

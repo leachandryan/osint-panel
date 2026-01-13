@@ -1,6 +1,15 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import "./Auth.css";
+import {
+  Box,
+  Card,
+  CardContent,
+  TextField,
+  Button,
+  Typography,
+  Alert,
+  Container,
+} from "@mui/material";
 
 interface CreateAccountProps {
   onAccountCreated: () => void;
@@ -51,7 +60,6 @@ function CreateAccount({ onAccountCreated, onNavigateToLogin }: CreateAccountPro
         password,
       });
 
-      // Account created successfully
       onAccountCreated();
     } catch (err) {
       setError(err as string);
@@ -61,78 +69,111 @@ function CreateAccount({ onAccountCreated, onNavigateToLogin }: CreateAccountPro
   };
 
   return (
-    <div className="auth-container">
-      <div className="auth-card">
-        <div className="auth-header">
-          <h1>Create Account</h1>
-          <p>Join LangChain Starter</p>
-        </div>
+    <Box
+      sx={{
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        minHeight: '100vh',
+        bgcolor: 'background.default',
+      }}
+    >
+      <Container maxWidth="sm">
+        <Card elevation={3}>
+          <CardContent sx={{ p: 4 }}>
+            <Box sx={{ textAlign: 'center', mb: 4 }}>
+              <Typography variant="h4" component="h1" gutterBottom fontWeight="600">
+                Create Account
+              </Typography>
+              <Typography variant="body1" color="text.secondary">
+                Join LangChain Starter
+              </Typography>
+            </Box>
 
-        <form className="auth-form" onSubmit={handleSubmit}>
-          {error && <div className="auth-error">{error}</div>}
+            <Box component="form" onSubmit={handleSubmit} sx={{ mt: 2 }}>
+              {error && (
+                <Alert severity="error" sx={{ mb: 2 }}>
+                  {error}
+                </Alert>
+              )}
 
-          <div className="form-group">
-            <label htmlFor="username">Username</label>
-            <input
-              id="username"
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="Choose a username"
-              required
-              autoFocus
-            />
-          </div>
+              <TextField
+                fullWidth
+                id="username"
+                label="Username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Choose a username"
+                required
+                autoFocus
+                margin="normal"
+              />
 
-          <div className="form-group">
-            <label htmlFor="email">Email</label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Enter your email"
-              required
-            />
-          </div>
+              <TextField
+                fullWidth
+                id="email"
+                label="Email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter your email"
+                required
+                margin="normal"
+              />
 
-          <div className="form-group">
-            <label htmlFor="password">Password</label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Choose a password"
-              required
-            />
-          </div>
+              <TextField
+                fullWidth
+                id="password"
+                label="Password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Choose a password"
+                required
+                margin="normal"
+              />
 
-          <div className="form-group">
-            <label htmlFor="confirmPassword">Confirm Password</label>
-            <input
-              id="confirmPassword"
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Confirm your password"
-              required
-            />
-          </div>
+              <TextField
+                fullWidth
+                id="confirmPassword"
+                label="Confirm Password"
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Confirm your password"
+                required
+                margin="normal"
+              />
 
-          <button type="submit" className="auth-button" disabled={loading}>
-            {loading ? "Creating Account..." : "Create Account"}
-          </button>
-        </form>
+              <Button
+                type="submit"
+                fullWidth
+                variant="contained"
+                size="large"
+                disabled={loading}
+                sx={{ mt: 3, mb: 2 }}
+              >
+                {loading ? "Creating Account..." : "Create Account"}
+              </Button>
+            </Box>
 
-        <div className="auth-footer">
-          <p>Already have an account?</p>
-          <button className="auth-link" onClick={onNavigateToLogin}>
-            Sign In
-          </button>
-        </div>
-      </div>
-    </div>
+            <Box sx={{ textAlign: 'center', mt: 2 }}>
+              <Typography variant="body2" color="text.secondary" display="inline">
+                Already have an account?{' '}
+              </Typography>
+              <Button
+                variant="text"
+                onClick={onNavigateToLogin}
+                sx={{ textTransform: 'none' }}
+              >
+                Sign In
+              </Button>
+            </Box>
+          </CardContent>
+        </Card>
+      </Container>
+    </Box>
   );
 }
 

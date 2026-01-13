@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { ThemeProvider, CssBaseline, Box, CircularProgress } from "@mui/material";
+import { darkTheme } from "./theme";
 import Login from "./components/Login";
 import CreateAccount from "./components/CreateAccount";
 import Home from "./components/Home";
-import "./App.css";
 
 type Page = "login" | "createAccount" | "home";
 
@@ -47,14 +48,26 @@ function App() {
 
   if (isLoading) {
     return (
-      <div className="loading-screen">
-        <div className="loading-spinner">Loading...</div>
-      </div>
+      <ThemeProvider theme={darkTheme}>
+        <CssBaseline />
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            height: '100vh',
+            bgcolor: 'background.default',
+          }}
+        >
+          <CircularProgress />
+        </Box>
+      </ThemeProvider>
     );
   }
 
   return (
-    <>
+    <ThemeProvider theme={darkTheme}>
+      <CssBaseline />
       {currentPage === "login" && (
         <Login
           onLoginSuccess={handleLoginSuccess}
@@ -72,7 +85,7 @@ function App() {
       {currentPage === "home" && (
         <Home username={username} onLogout={handleLogout} />
       )}
-    </>
+    </ThemeProvider>
   );
 }
 

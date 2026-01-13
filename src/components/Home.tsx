@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { Box, AppBar, Toolbar, Typography, Button } from "@mui/material";
+import SettingsIcon from "@mui/icons-material/Settings";
+import LogoutIcon from "@mui/icons-material/Logout";
 import Settings from "./Settings";
 import Chat from "./Chat";
-import "./Home.css";
 
 interface HomeProps {
   username: string;
@@ -22,25 +24,36 @@ function Home({ username, onLogout }: HomeProps) {
   };
 
   return (
-    <div className="home-container">
-      <div className="home-header">
-        <h1>LangChain Starter</h1>
-        <div className="home-header-actions">
-          <button className="header-button" onClick={() => setIsSettingsOpen(true)}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
+      <AppBar position="static" elevation={1}>
+        <Toolbar>
+          <Typography variant="h6" component="div" sx={{ flexGrow: 1, fontWeight: 600 }}>
+            LangChain Starter
+          </Typography>
+          <Button
+            color="inherit"
+            startIcon={<SettingsIcon />}
+            onClick={() => setIsSettingsOpen(true)}
+            sx={{ mr: 1 }}
+          >
             Settings
-          </button>
-          <button className="header-button logout-button" onClick={handleLogout}>
+          </Button>
+          <Button
+            color="inherit"
+            startIcon={<LogoutIcon />}
+            onClick={handleLogout}
+          >
             Logout
-          </button>
-        </div>
-      </div>
+          </Button>
+        </Toolbar>
+      </AppBar>
 
-      <div className="home-content">
+      <Box sx={{ flex: 1, overflow: 'hidden' }}>
         <Chat username={username} />
-      </div>
+      </Box>
 
       <Settings isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
-    </div>
+    </Box>
   );
 }
 

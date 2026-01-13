@@ -1,6 +1,15 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import "./Auth.css";
+import {
+  Box,
+  Card,
+  CardContent,
+  TextField,
+  Button,
+  Typography,
+  Alert,
+  Container,
+} from "@mui/material";
 
 interface LoginProps {
   onLoginSuccess: (username: string) => void;
@@ -24,7 +33,6 @@ function Login({ onLoginSuccess, onNavigateToCreateAccount }: LoginProps) {
         password,
       });
 
-      // Login successful
       onLoginSuccess(result);
     } catch (err) {
       setError(err as string);
@@ -34,54 +42,87 @@ function Login({ onLoginSuccess, onNavigateToCreateAccount }: LoginProps) {
   };
 
   return (
-    <div className="auth-container">
-      <div className="auth-card">
-        <div className="auth-header">
-          <h1>LangChain Starter</h1>
-          <p>Sign in to continue</p>
-        </div>
+    <Box
+      sx={{
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        minHeight: '100vh',
+        bgcolor: 'background.default',
+      }}
+    >
+      <Container maxWidth="sm">
+        <Card elevation={3}>
+          <CardContent sx={{ p: 4 }}>
+            <Box sx={{ textAlign: 'center', mb: 4 }}>
+              <Typography variant="h4" component="h1" gutterBottom fontWeight="600">
+                LangChain Starter
+              </Typography>
+              <Typography variant="body1" color="text.secondary">
+                Sign in to continue
+              </Typography>
+            </Box>
 
-        <form className="auth-form" onSubmit={handleSubmit}>
-          {error && <div className="auth-error">{error}</div>}
+            <Box component="form" onSubmit={handleSubmit} sx={{ mt: 2 }}>
+              {error && (
+                <Alert severity="error" sx={{ mb: 2 }}>
+                  {error}
+                </Alert>
+              )}
 
-          <div className="form-group">
-            <label htmlFor="email">Email</label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Enter your email"
-              required
-              autoFocus
-            />
-          </div>
+              <TextField
+                fullWidth
+                id="email"
+                label="Email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter your email"
+                required
+                autoFocus
+                margin="normal"
+              />
 
-          <div className="form-group">
-            <label htmlFor="password">Password</label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter your password"
-              required
-            />
-          </div>
+              <TextField
+                fullWidth
+                id="password"
+                label="Password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                required
+                margin="normal"
+              />
 
-          <button type="submit" className="auth-button" disabled={loading}>
-            {loading ? "Signing in..." : "Sign In"}
-          </button>
-        </form>
+              <Button
+                type="submit"
+                fullWidth
+                variant="contained"
+                size="large"
+                disabled={loading}
+                sx={{ mt: 3, mb: 2 }}
+              >
+                {loading ? "Signing in..." : "Sign In"}
+              </Button>
+            </Box>
 
-        <div className="auth-footer">
-          <p>Don't have an account?</p>
-          <button className="auth-link" onClick={onNavigateToCreateAccount}>
-            Create Account
-          </button>
-        </div>
-      </div>
-    </div>
+            <Box sx={{ textAlign: 'center', mt: 2 }}>
+              <Typography variant="body2" color="text.secondary" display="inline">
+                Don't have an account?{' '}
+              </Typography>
+              <Button
+                variant="text"
+                onClick={onNavigateToCreateAccount}
+                sx={{ textTransform: 'none' }}
+              >
+                Create Account
+              </Button>
+            </Box>
+          </CardContent>
+        </Card>
+      </Container>
+    </Box>
   );
 }
 
