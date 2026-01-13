@@ -10,7 +10,7 @@ class FileContext(BaseModel):
     path: str
     content: str
 
-class ModelConfig(BaseModel):
+class LLMConfig(BaseModel):
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     max_tokens: int = Field(default=2048, ge=1, le=4096)
 
@@ -19,7 +19,7 @@ class ChatRequest(BaseModel):
     model: Literal["claude", "gpt", "gemini"]
     api_key: str = Field(..., min_length=10)
     conversation_history: List[Message] = Field(default_factory=list)
-    model_config: ModelConfig = Field(default_factory=ModelConfig)
+    config: LLMConfig = Field(default_factory=LLMConfig)
     files: List[FileContext] = Field(default_factory=list)
 
 class TokenUsage(BaseModel):

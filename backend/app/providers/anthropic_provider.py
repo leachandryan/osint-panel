@@ -1,6 +1,6 @@
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
-from app.models import Message, ModelConfig, ChatResponse, TokenUsage, FileContext
+from app.models import Message, LLMConfig, ChatResponse, TokenUsage, FileContext
 from app.config import settings
 from typing import List, AsyncGenerator, Dict
 
@@ -42,7 +42,7 @@ class AnthropicProvider:
         self,
         message: str,
         history: List[Message],
-        config: ModelConfig,
+        config: LLMConfig,
         files: List[FileContext] = []
     ) -> ChatResponse:
         """Send a message and get a complete response"""
@@ -85,7 +85,7 @@ class AnthropicProvider:
         self,
         message: str,
         history: List[Message],
-        config: ModelConfig,
+        config: LLMConfig,
         files: List[FileContext] = []
     ) -> AsyncGenerator[Dict, None]:
         """Send a message and stream the response"""
