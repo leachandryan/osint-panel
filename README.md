@@ -86,7 +86,29 @@ npm run tauri dev
 
 ## Usage
 
-### Running in Development
+### Quick Start (Recommended)
+
+Use the startup script to automatically start both backend and frontend:
+
+**Linux/Mac:**
+```bash
+./start.sh
+```
+
+**Windows:**
+```
+start.bat
+```
+
+The script will:
+- Check for existing processes and kill them automatically
+- Start the Python backend on http://localhost:8000
+- Launch the Tauri desktop application
+- Handle cleanup when you press Ctrl+C
+
+### Manual Start (Alternative)
+
+If you prefer to start components separately:
 
 1. Start the Python backend:
 ```bash

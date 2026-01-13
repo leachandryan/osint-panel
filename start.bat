@@ -21,6 +21,18 @@ if not exist "node_modules" (
     exit /b 1
 )
 
+REM Kill any existing processes on ports 8000 and 1420
+echo Checking for existing processes...
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr :8000 ^| findstr LISTENING') do (
+    echo Killing existing backend on port 8000...
+    taskkill /F /PID %%a >nul 2>&1
+)
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr :1420 ^| findstr LISTENING') do (
+    echo Killing existing frontend on port 1420...
+    taskkill /F /PID %%a >nul 2>&1
+)
+timeout /t 1 /nobreak > nul
+
 REM Start Python backend in new window
 echo [1/2] Starting Python backend...
 start "LangChain Backend" cmd /c "cd backend && venv\Scripts\activate && python main.py"

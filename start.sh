@@ -46,6 +46,31 @@ if [ ! -d "node_modules" ]; then
     exit 1
 fi
 
+# Kill any existing processes on ports 8000 and 1420
+echo -e "${BLUE}Checking for existing processes...${NC}"
+BACKEND_RUNNING=$(lsof -ti:8000 2>/dev/null)
+FRONTEND_RUNNING=$(lsof -ti:1420 2>/dev/null)
+
+if [ ! -z "$BACKEND_RUNNING" ] || [ ! -z "$FRONTEND_RUNNING" ]; then
+    echo -e "${BLUE}Found existing processes, cleaning up...${NC}"
+
+    if [ ! -z "$BACKEND_RUNNING" ]; then
+        kill -9 $BACKEND_RUNNING 2>/dev/null
+        echo -e "${GREEN}✓ Killed existing backend (port 8000)${NC}"
+    fi
+
+    if [ ! -z "$FRONTEND_RUNNING" ]; then
+        kill -9 $FRONTEND_RUNNING 2>/dev/null
+        echo -e "${GREEN}✓ Killed existing frontend (port 1420)${NC}"
+    fi
+
+    # Also kill any lingering python main.py or vite processes
+    pkill -f "python main.py" 2>/dev/null
+    pkill -f "vite" 2>/dev/null
+
+    sleep 1
+fi
+
 # Function to cleanup background processes on exit
 cleanup() {
     echo ""
