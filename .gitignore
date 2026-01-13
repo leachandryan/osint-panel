@@ -1,0 +1,96 @@
+# Private TODO and development notes
+TODO.md
+ROADMAP-PRIVATE.md
+NOTES.md
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+venv/
+env/
+ENV/
+
+# API Keys and Environment Variables
+.env
+.env.local
+.env.*.local
+*.key
+secrets.json
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+lerna-debug.log*
+package-lock.json
+yarn.lock
+
+# Tauri / Rust
+src-tauri/target/
+src-tauri/Cargo.lock
+
+# Vite
+dist/
+dist-ssr/
+*.local
+
+# IDEs
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Build outputs
+*.exe
+*.dmg
+*.deb
+*.AppImage
+*.msi
+
+# Logs
+logs/
+*.log
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Chat history and user data
+chat-history/
+user-data/
+conversations/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
