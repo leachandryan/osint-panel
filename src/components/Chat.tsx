@@ -52,6 +52,34 @@ function Chat({ username }: ChatProps) {
     }
   }, [currentConversation?.messages]);
 
+  useEffect(() => {
+    // Keyboard shortcuts
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Cmd/Ctrl + K: New chat
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        handleNewChat();
+      }
+      // Cmd/Ctrl + B: Toggle file browser
+      if ((e.metaKey || e.ctrlKey) && e.key === "b") {
+        e.preventDefault();
+        setShowFileBrowser((prev) => !prev);
+      }
+      // Escape: Close file browser
+      if (e.key === "Escape" && showFileBrowser) {
+        setShowFileBrowser(false);
+      }
+      // Cmd/Ctrl + E: Export current conversation as JSON
+      if ((e.metaKey || e.ctrlKey) && e.key === "e" && currentConversation) {
+        e.preventDefault();
+        exportAsJSON();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showFileBrowser, currentConversation]);
+
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
@@ -99,11 +127,18 @@ function Chat({ username }: ChatProps) {
     }
   };
 
-  const callBackendAPI = async (userMessage: string, files: SelectedFile[]): Promise<string> => {
+  const callBackendAPIStream = async (
+    userMessage: string,
+    files: SelectedFile[],
+    onToken: (token: string) => void,
+    onComplete: () => void,
+    onError: (error: Error) => void
+  ) => {
     const apiKey = await getApiKey(selectedModel);
 
     if (!apiKey) {
-      throw new Error(`No API key found for ${selectedModel}. Please add your API key in Settings.`);
+      onError(new Error(`No API key found for ${selectedModel}. Please add your API key in Settings.`));
+      return;
     }
 
     // Convert conversation history to backend format
@@ -131,21 +166,85 @@ function Chat({ username }: ChatProps) {
       files: fileContext,
     };
 
-    const response = await fetch(`${config.BACKEND_URL}${config.API_ENDPOINTS.CHAT_SEND}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(requestBody),
-    });
+    try {
+      const response = await fetch(`${config.BACKEND_URL}${config.API_ENDPOINTS.CHAT_STREAM}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(requestBody),
+      });
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({ detail: "Unknown error" }));
-      throw new Error(errorData.detail || `API request failed with status ${response.status}`);
+      if (!response.ok) {
+        let errorMessage = `API request failed with status ${response.status}`;
+        try {
+          const errorData = await response.json();
+          if (errorData.detail) {
+            if (typeof errorData.detail === "string") {
+              errorMessage = errorData.detail;
+            } else if (Array.isArray(errorData.detail)) {
+              errorMessage = errorData.detail.map((e: any) => e.msg || JSON.stringify(e)).join(", ");
+            }
+          }
+        } catch {
+          if (response.status === 422) {
+            errorMessage = "Invalid request format. Please check your input.";
+          } else if (response.status === 500) {
+            errorMessage = "Internal server error. The AI provider may be experiencing issues.";
+          } else if (response.status === 401 || response.status === 403) {
+            errorMessage = "Authentication failed. Please check your API key in Settings.";
+          }
+        }
+        throw new Error(errorMessage);
+      }
+
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+
+      if (!reader) {
+        throw new Error("Response body is not readable");
+      }
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split("\n");
+
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            const data = line.slice(6);
+            if (data === "[DONE]") {
+              onComplete();
+              return;
+            }
+
+            try {
+              const parsed = JSON.parse(data);
+              if (parsed.type === "token" && parsed.content) {
+                onToken(parsed.content);
+              }
+            } catch (e) {
+              // Skip invalid JSON
+            }
+          }
+        }
+      }
+
+      onComplete();
+    } catch (error: any) {
+      // Provide more specific error messages
+      if (error.message.includes("Failed to fetch") || error.name === "TypeError") {
+        onError(new Error("Cannot connect to backend server. Please ensure the Python backend is running on http://localhost:8000"));
+      } else if (error.message.includes("API key")) {
+        onError(error);
+      } else if (error.message.includes("timeout")) {
+        onError(new Error("Request timed out. The AI model may be taking too long to respond."));
+      } else {
+        onError(error);
+      }
     }
-
-    const data = await response.json();
-    return data.content;
   };
 
   const generateConversationTitle = (firstMessage: string): string => {
@@ -189,37 +288,57 @@ function Chat({ username }: ChatProps) {
     setSelectedFiles([]); // Clear selected files after sending
     setIsLoading(true);
 
-    try {
-      // Call the backend API
-      const aiResponse = await callBackendAPI(userMessage.content, messagesToSend);
+    // Create placeholder AI message for streaming
+    const aiMessageId = (Date.now() + 1).toString();
+    const aiMessage: Message = {
+      id: aiMessageId,
+      role: "assistant",
+      content: "",
+      timestamp: new Date(),
+    };
 
-      const aiMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: "assistant",
-        content: aiResponse,
-        timestamp: new Date(),
-      };
+    setCurrentConversation((prev) =>
+      prev ? { ...prev, messages: [...prev.messages, aiMessage] } : null
+    );
 
-      setCurrentConversation((prev) =>
-        prev ? { ...prev, messages: [...prev.messages, aiMessage] } : null
-      );
-    } catch (error: any) {
-      console.error("Failed to get AI response:", error);
+    let accumulatedContent = "";
 
-      // Show error message to user
-      const errorMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: "assistant",
-        content: `❌ Error: ${error.message || "Failed to get response from AI. Please check your API key and backend connection."}`,
-        timestamp: new Date(),
-      };
-
-      setCurrentConversation((prev) =>
-        prev ? { ...prev, messages: [...prev.messages, errorMessage] } : null
-      );
-    } finally {
-      setIsLoading(false);
-    }
+    await callBackendAPIStream(
+      userMessage.content,
+      messagesToSend,
+      // onToken
+      (token: string) => {
+        accumulatedContent += token;
+        setCurrentConversation((prev) => {
+          if (!prev) return null;
+          const updatedMessages = prev.messages.map((msg) =>
+            msg.id === aiMessageId ? { ...msg, content: accumulatedContent } : msg
+          );
+          return { ...prev, messages: updatedMessages };
+        });
+      },
+      // onComplete
+      () => {
+        setIsLoading(false);
+      },
+      // onError
+      (error: Error) => {
+        console.error("Failed to get AI response:", error);
+        setCurrentConversation((prev) => {
+          if (!prev) return null;
+          const updatedMessages = prev.messages.map((msg) =>
+            msg.id === aiMessageId
+              ? {
+                  ...msg,
+                  content: `❌ Error: ${error.message || "Failed to get response from AI. Please check your API key and backend connection."}`,
+                }
+              : msg
+          );
+          return { ...prev, messages: updatedMessages };
+        });
+        setIsLoading(false);
+      }
+    );
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {

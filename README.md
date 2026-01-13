@@ -1,158 +1,183 @@
 # LangChain Starter
 
-A cross-platform desktop application (Mac/Linux/Windows) built with Tauri and React that provides a ChatGPT-like interface with local file system access. Integrates Python LangChain for multi-AI provider support, enabling chat conversations with the ability to open and browse local directories and repositories.
+A cross-platform desktop application that provides a ChatGPT-like interface with multi-AI provider support and local file system access. Built with Tauri + React frontend and Python LangChain backend.
 
-## Overview
+Chat with Claude, GPT, or Gemini while browsing and attaching local files and directories for AI-powered code assistance.
 
-This starter project provides a lightweight desktop application that connects to LangChain and allows users to seamlessly switch between different AI providers:
-- **Anthropic Claude** (Claude 3.5 Sonnet, Claude 3 Opus, etc.)
-- **OpenAI ChatGPT** (GPT-4, GPT-3.5-turbo, etc.)
-- **Google Gemini** (Gemini Pro, Gemini Ultra, etc.)
+## Quick Installation
 
-## Features
+### Linux
 
-- **ChatGPT-like Interface**: Clean, intuitive chat interface with AI model selection
-- **Local File System Access**: Open and browse local directories and repositories directly from the app
-- **Chat History**: Save, load, and manage previous conversations
-- **Terminal Integration**: Execute commands and interact with your system
-- **Model Selection**: Switch between different AI providers and models on the fly
-- **Extensible AI Workflows**: Build custom workflows with LangChain
-- **Cross-Platform**: Runs on Linux, macOS, and Windows
-
-## Architecture
-
-### Frontend (Tauri + React)
-- **Tauri**: Lightweight, secure desktop application framework with native file system access
-- **React**: UI component library
-- **TypeScript**: Type-safe development
-
-### Backend (Python)
-- **LangChain**: Core framework for LLM orchestration and AI workflows
-- **Python**: Backend server for AI model integration
-
-## Installation
-
-### For End Users (Simple Installation)
-
-Download the latest release for your platform from [GitHub Releases](https://github.com/yourusername/langchain-starter/releases):
-- **macOS**: Download `.dmg` file
-- **Linux**: Download `.AppImage` or `.deb` file
-- **Windows**: Download `.exe` or `.msi` installer
-
-### For Developers
-
-#### Prerequisites
-- Rust 1.70+ (for Tauri)
-- Node.js 18+
-- Python 3.9+
-- npm or yarn
-
-#### Setup Steps
-
-1. **Clone the repository**
 ```bash
+# Install Rust (if not already installed)
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+source ~/.cargo/env
+
+# Install dependencies
+sudo apt-get update
+sudo apt-get install -y libwebkit2gtk-4.0-dev build-essential curl wget file libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+
+# Clone and setup
 git clone https://github.com/yourusername/langchain-starter.git
 cd langchain-starter
+npm install
+
+# Setup Python backend
+cd backend
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cd ..
+
+# Run the app
+npm run tauri dev
 ```
 
-2. **Set up Python backend**
+### macOS
+
 ```bash
+# Install Homebrew (if not already installed)
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+
+# Install Rust
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+source ~/.cargo/env
+
+# Clone and setup
+git clone https://github.com/yourusername/langchain-starter.git
+cd langchain-starter
+npm install
+
+# Setup Python backend
+cd backend
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cd ..
+
+# Run the app
+npm run tauri dev
+```
+
+### Windows
+
+```powershell
+# Install Rust from https://rustup.rs/
+# Download and run rustup-init.exe
+
+# Install Microsoft Visual Studio C++ Build Tools
+# Download from: https://visualstudio.microsoft.com/visual-cpp-build-tools/
+
+# Clone and setup
+git clone https://github.com/yourusername/langchain-starter.git
+cd langchain-starter
+npm install
+
+# Setup Python backend
 cd backend
 python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+venv\Scripts\activate
 pip install -r requirements.txt
-```
+cd ..
 
-3. **Set up Tauri frontend**
-```bash
-cd ../src-tauri
-npm install
-```
-
-4. **Configure API Keys**
-Create a `.env` file in the `backend` directory:
-```env
-ANTHROPIC_API_KEY=your_anthropic_key
-OPENAI_API_KEY=your_openai_key
-GOOGLE_API_KEY=your_google_key
+# Run the app
+npm run tauri dev
 ```
 
 ## Usage
 
-### Development Mode
+### Running in Development
 
-1. **Start the Python backend**
+1. Start the Python backend:
 ```bash
 cd backend
-source venv/bin/activate
+source venv/bin/activate  # or venv\Scripts\activate on Windows
 python main.py
 ```
 
-2. **Start the Tauri app**
+2. Start the Tauri app (in a new terminal):
 ```bash
-cd src-tauri
 npm run tauri dev
 ```
 
-### Building for Production
+### First Time Setup
 
-```bash
-cd src-tauri
-npm run tauri build
-```
+1. Create an account on the login screen
+2. Navigate to Settings (gear icon)
+3. Add your API keys:
+   - Anthropic API key (starts with `sk-ant-`)
+   - OpenAI API key (starts with `sk-`)
+   - Google API key
+4. Start chatting!
 
-This will create platform-specific installers in `src-tauri/target/release/bundle/`
+### Using File Attachments
 
-## Project Structure
+1. Click the "Files" button in the toolbar
+2. Browse to a directory
+3. Select individual files or click "Add All Files"
+4. Send a message - files will be included as context
+5. The AI can now reference and analyze your files
 
-```
-langchain-starter/
-├── src-tauri/                  # Tauri application
-│   ├── src/
-│   │   ├── main.rs             # Tauri main entry point
-│   │   └── commands.rs         # Rust commands for file system access
-│   ├── tauri.conf.json         # Tauri configuration
-│   ├── src/                    # React frontend
-│   │   ├── App.tsx             # Main React component
-│   │   ├── components/         # React components
-│   │   │   ├── Chat.tsx        # Chat interface
-│   │   │   ├── Sidebar.tsx     # Model selection & history
-│   │   │   ├── Terminal.tsx    # Terminal integration
-│   │   │   └── FileBrowser.tsx # File system browser
-│   │   └── utils/              # Utilities and API calls
-│   └── package.json
-├── backend/
-│   ├── main.py                 # Python backend server
-│   ├── requirements.txt        # Python dependencies
-│   ├── .env                    # API keys (not committed)
-│   ├── models/                 # AI model integrations
-│   ├── chains/                 # LangChain workflows
-│   └── utils/                  # Helper functions
-└── README.md
-```
+## API Keys
 
-## Development Roadmap
+Obtain API keys from:
+- [Anthropic Console](https://console.anthropic.com/)
+- [OpenAI Platform](https://platform.openai.com/)
+- [Google AI Studio](https://makersuite.google.com/app/apikey)
 
-- [ ] ChatGPT-like interface with model selection
-- [ ] Integration with Claude, OpenAI, and Gemini
-- [ ] Local file system browser and directory access
-- [ ] Chat history management
-- [ ] Terminal integration for command execution
-- [ ] Extensible LangChain workflows
-- [ ] Settings panel for API key management
-- [ ] GitHub Releases for easy installation
+## Features Implemented
+
+### User Interface
+- **ChatGPT-like Interface**: Clean, modern chat UI with message history
+- **User Authentication**: Local account creation with login/logout functionality
+- **Model Selection**: Switch between Claude (Anthropic), GPT (OpenAI), and Gemini (Google)
+- **Chat History**: Auto-save conversations with load, delete, and export capabilities
+- **Export Options**: Export conversations as JSON or Markdown
+
+### File System Integration
+- **File Browser**: Browse local directories with tree navigation
+- **File Selection**: Select individual files or entire directories
+- **File Attachments**: Attach files to messages for AI context
+- **Smart Filtering**: Automatically filters node_modules, .git, and hidden files
+- **Size Limits**: 10MB per file limit for safety
+
+### Backend Integration
+- **Multi-AI Support**: Integrated Claude, GPT, and Gemini via LangChain
+- **File Context**: Files are automatically formatted into AI prompts
+- **API Key Management**: Secure local storage of API keys
+- **Error Handling**: User-friendly error messages for API failures
+- **Streaming Ready**: Backend supports streaming responses (SSE)
+
+### Security
+- **Local Storage**: All data stored locally in Tauri's app data directory
+- **Password Hashing**: Simple hash for local authentication
+- **API Key Storage**: Keys stored locally, never sent to unauthorized endpoints
+- **CORS Protection**: Backend restricted to Tauri origins only
 
 ## Contributing
 
-This is a starter template designed to be forked and customized for your needs.
+This is a starter template - feel free to fork and customize for your needs.
 
 ## License
 
 MIT
 
-## API Keys
+---
 
-You'll need to obtain API keys from:
-- [Anthropic Console](https://console.anthropic.com/)
-- [OpenAI Platform](https://platform.openai.com/)
-- [Google AI Studio](https://makersuite.google.com/app/apikey)
+## Technical Details
+
+### High-Level Architecture
+
+The app uses a three-tier architecture:
+1. **Tauri Desktop App** - Native desktop wrapper with Rust backend for file system access and local storage
+2. **React Frontend** - Chat UI, file browser, and settings interface
+3. **Python Backend** - FastAPI server that integrates with AI providers via LangChain
+
+Data flow: User sends message → Frontend loads API key from local storage → Request sent to Python backend → Backend formats file context and forwards to AI provider → Response returned to user
+
+### Tech Stack
+
+**Frontend**: Tauri 2.x (Rust) + React 18 + TypeScript + Vite
+**Backend**: FastAPI + LangChain + Pydantic + Uvicorn
+**Storage**: Local JSON files in Tauri's app data directory
+
