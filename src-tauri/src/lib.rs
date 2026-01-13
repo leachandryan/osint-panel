@@ -1,14 +1,339 @@
+use tauri::Manager;
+use std::fs;
+use std::path::PathBuf;
+use serde_json::json;
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Clone)]
+struct User {
+    username: String,
+    email: String,
+    password_hash: String,
+}
+
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
+fn get_app_data_dir(app_handle: &tauri::AppHandle) -> PathBuf {
+    let app_data_dir = app_handle
+        .path()
+        .app_data_dir()
+        .expect("Failed to get app data directory");
+    fs::create_dir_all(&app_data_dir).expect("Failed to create app data directory");
+    app_data_dir
+}
+
+fn get_api_keys_path(app_handle: tauri::AppHandle) -> PathBuf {
+    get_app_data_dir(&app_handle).join("api_keys.json")
+}
+
+fn get_users_path(app_handle: &tauri::AppHandle) -> PathBuf {
+    get_app_data_dir(app_handle).join("users.json")
+}
+
+fn get_session_path(app_handle: &tauri::AppHandle) -> PathBuf {
+    get_app_data_dir(app_handle).join("session.json")
+}
+
+fn get_conversations_path(app_handle: &tauri::AppHandle) -> PathBuf {
+    get_app_data_dir(app_handle).join("conversations.json")
+}
+
+// Simple password hashing (in production, use bcrypt or argon2)
+fn hash_password(password: &str) -> String {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let mut hasher = DefaultHasher::new();
+    password.hash(&mut hasher);
+    format!("{:x}", hasher.finish())
+}
+
+#[tauri::command]
+fn set_api_key(app_handle: tauri::AppHandle, provider: String, key: String) -> Result<(), String> {
+    let keys_path = get_api_keys_path(app_handle);
+
+    // Load existing keys or create new object
+    let mut keys: serde_json::Value = if keys_path.exists() {
+        let content = fs::read_to_string(&keys_path)
+            .map_err(|e| format!("Failed to read keys file: {}", e))?;
+        serde_json::from_str(&content)
+            .unwrap_or(json!({}))
+    } else {
+        json!({})
+    };
+
+    // Update the key for the provider
+    keys[&provider] = json!(key);
+
+    // Save back to file
+    let content = serde_json::to_string_pretty(&keys)
+        .map_err(|e| format!("Failed to serialize keys: {}", e))?;
+    fs::write(&keys_path, content)
+        .map_err(|e| format!("Failed to write keys file: {}", e))?;
+
+    Ok(())
+}
+
+#[tauri::command]
+fn get_api_key(app_handle: tauri::AppHandle, provider: String) -> Result<String, String> {
+    let keys_path = get_api_keys_path(app_handle);
+
+    if !keys_path.exists() {
+        return Ok(String::new());
+    }
+
+    let content = fs::read_to_string(&keys_path)
+        .map_err(|e| format!("Failed to read keys file: {}", e))?;
+
+    let keys: serde_json::Value = serde_json::from_str(&content)
+        .map_err(|e| format!("Failed to parse keys file: {}", e))?;
+
+    Ok(keys[&provider].as_str().unwrap_or("").to_string())
+}
+
+#[tauri::command]
+fn delete_api_key(app_handle: tauri::AppHandle, provider: String) -> Result<(), String> {
+    let keys_path = get_api_keys_path(app_handle);
+
+    if !keys_path.exists() {
+        return Ok(());
+    }
+
+    let content = fs::read_to_string(&keys_path)
+        .map_err(|e| format!("Failed to read keys file: {}", e))?;
+
+    let mut keys: serde_json::Value = serde_json::from_str(&content)
+        .map_err(|e| format!("Failed to parse keys file: {}", e))?;
+
+    // Remove the key
+    if let Some(obj) = keys.as_object_mut() {
+        obj.remove(&provider);
+    }
+
+    // Save back to file
+    let content = serde_json::to_string_pretty(&keys)
+        .map_err(|e| format!("Failed to serialize keys: {}", e))?;
+    fs::write(&keys_path, content)
+        .map_err(|e| format!("Failed to write keys file: {}", e))?;
+
+    Ok(())
+}
+
+#[tauri::command]
+fn create_user(app_handle: tauri::AppHandle, username: String, email: String, password: String) -> Result<(), String> {
+    let users_path = get_users_path(&app_handle);
+
+    // Load existing users
+    let mut users: Vec<User> = if users_path.exists() {
+        let content = fs::read_to_string(&users_path)
+            .map_err(|e| format!("Failed to read users file: {}", e))?;
+        serde_json::from_str(&content).unwrap_or_else(|_| Vec::new())
+    } else {
+        Vec::new()
+    };
+
+    // Check if user already exists
+    if users.iter().any(|u| u.email == email) {
+        return Err("User with this email already exists".to_string());
+    }
+
+    if users.iter().any(|u| u.username == username) {
+        return Err("Username already taken".to_string());
+    }
+
+    // Create new user
+    let new_user = User {
+        username,
+        email,
+        password_hash: hash_password(&password),
+    };
+
+    users.push(new_user);
+
+    // Save users
+    let content = serde_json::to_string_pretty(&users)
+        .map_err(|e| format!("Failed to serialize users: {}", e))?;
+    fs::write(&users_path, content)
+        .map_err(|e| format!("Failed to write users file: {}", e))?;
+
+    Ok(())
+}
+
+#[tauri::command]
+fn login_user(app_handle: tauri::AppHandle, email: String, password: String) -> Result<String, String> {
+    let users_path = get_users_path(&app_handle);
+
+    if !users_path.exists() {
+        return Err("No users found. Please create an account.".to_string());
+    }
+
+    let content = fs::read_to_string(&users_path)
+        .map_err(|e| format!("Failed to read users file: {}", e))?;
+
+    let users: Vec<User> = serde_json::from_str(&content)
+        .map_err(|e| format!("Failed to parse users file: {}", e))?;
+
+    // Find user
+    let user = users
+        .iter()
+        .find(|u| u.email == email)
+        .ok_or_else(|| "Invalid email or password".to_string())?;
+
+    // Verify password
+    if user.password_hash != hash_password(&password) {
+        return Err("Invalid email or password".to_string());
+    }
+
+    // Save session
+    let session_path = get_session_path(&app_handle);
+    let session = json!({
+        "username": user.username,
+        "email": user.email,
+    });
+
+    let session_content = serde_json::to_string_pretty(&session)
+        .map_err(|e| format!("Failed to serialize session: {}", e))?;
+    fs::write(&session_path, session_content)
+        .map_err(|e| format!("Failed to write session file: {}", e))?;
+
+    Ok(user.username.clone())
+}
+
+#[tauri::command]
+fn get_current_user(app_handle: tauri::AppHandle) -> Result<String, String> {
+    let session_path = get_session_path(&app_handle);
+
+    if !session_path.exists() {
+        return Err("No active session".to_string());
+    }
+
+    let content = fs::read_to_string(&session_path)
+        .map_err(|e| format!("Failed to read session file: {}", e))?;
+
+    let session: serde_json::Value = serde_json::from_str(&content)
+        .map_err(|e| format!("Failed to parse session file: {}", e))?;
+
+    Ok(session["username"].as_str().unwrap_or("").to_string())
+}
+
+#[tauri::command]
+fn logout_user(app_handle: tauri::AppHandle) -> Result<(), String> {
+    let session_path = get_session_path(&app_handle);
+
+    if session_path.exists() {
+        fs::remove_file(&session_path)
+            .map_err(|e| format!("Failed to remove session file: {}", e))?;
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+fn save_conversation(app_handle: tauri::AppHandle, conversation: String) -> Result<String, String> {
+    let conversations_path = get_conversations_path(&app_handle);
+
+    // Parse the incoming conversation
+    let conv: serde_json::Value = serde_json::from_str(&conversation)
+        .map_err(|e| format!("Failed to parse conversation: {}", e))?;
+
+    // Load existing conversations
+    let mut conversations: Vec<serde_json::Value> = if conversations_path.exists() {
+        let content = fs::read_to_string(&conversations_path)
+            .map_err(|e| format!("Failed to read conversations file: {}", e))?;
+        serde_json::from_str(&content).unwrap_or_else(|_| Vec::new())
+    } else {
+        Vec::new()
+    };
+
+    // Check if conversation already exists (by id)
+    if let Some(id) = conv.get("id").and_then(|v| v.as_str()) {
+        if let Some(pos) = conversations.iter().position(|c| {
+            c.get("id").and_then(|v| v.as_str()) == Some(id)
+        }) {
+            // Update existing conversation
+            conversations[pos] = conv;
+        } else {
+            // Add new conversation
+            conversations.push(conv);
+        }
+    } else {
+        return Err("Conversation must have an id".to_string());
+    }
+
+    // Save conversations
+    let content = serde_json::to_string_pretty(&conversations)
+        .map_err(|e| format!("Failed to serialize conversations: {}", e))?;
+    fs::write(&conversations_path, content)
+        .map_err(|e| format!("Failed to write conversations file: {}", e))?;
+
+    Ok("Conversation saved successfully".to_string())
+}
+
+#[tauri::command]
+fn get_conversations(app_handle: tauri::AppHandle) -> Result<String, String> {
+    let conversations_path = get_conversations_path(&app_handle);
+
+    if !conversations_path.exists() {
+        return Ok("[]".to_string());
+    }
+
+    let content = fs::read_to_string(&conversations_path)
+        .map_err(|e| format!("Failed to read conversations file: {}", e))?;
+
+    Ok(content)
+}
+
+#[tauri::command]
+fn delete_conversation(app_handle: tauri::AppHandle, conversation_id: String) -> Result<(), String> {
+    let conversations_path = get_conversations_path(&app_handle);
+
+    if !conversations_path.exists() {
+        return Ok(());
+    }
+
+    let content = fs::read_to_string(&conversations_path)
+        .map_err(|e| format!("Failed to read conversations file: {}", e))?;
+
+    let mut conversations: Vec<serde_json::Value> = serde_json::from_str(&content)
+        .map_err(|e| format!("Failed to parse conversations file: {}", e))?;
+
+    // Remove the conversation
+    conversations.retain(|c| {
+        c.get("id").and_then(|v| v.as_str()) != Some(&conversation_id)
+    });
+
+    // Save conversations
+    let content = serde_json::to_string_pretty(&conversations)
+        .map_err(|e| format!("Failed to serialize conversations: {}", e))?;
+    fs::write(&conversations_path, content)
+        .map_err(|e| format!("Failed to write conversations file: {}", e))?;
+
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            set_api_key,
+            get_api_key,
+            delete_api_key,
+            create_user,
+            login_user,
+            get_current_user,
+            logout_user,
+            save_conversation,
+            get_conversations,
+            delete_conversation
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
