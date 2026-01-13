@@ -323,6 +323,15 @@ struct FileEntry {
     size: Option<u64>,
 }
 
+#[derive(Serialize)]
+struct TreeNode {
+    name: String,
+    path: String,
+    is_dir: bool,
+    size: Option<u64>,
+    children: Option<Vec<TreeNode>>,
+}
+
 #[tauri::command]
 fn read_directory(path: String) -> Result<Vec<FileEntry>, String> {
     let dir_path = PathBuf::from(&path);
@@ -372,6 +381,97 @@ fn read_directory(path: String) -> Result<Vec<FileEntry>, String> {
 }
 
 #[tauri::command]
+fn read_directory_tree(path: String, max_depth: Option<usize>) -> Result<TreeNode, String> {
+    let dir_path = PathBuf::from(&path);
+
+    if !dir_path.exists() {
+        return Err(format!("Path does not exist: {}", path));
+    }
+
+    if !dir_path.is_dir() {
+        return Err(format!("Path is not a directory: {}", path));
+    }
+
+    let depth_limit = max_depth.unwrap_or(5); // Default to 5 levels deep
+    read_tree_recursive(&dir_path, 0, depth_limit)
+}
+
+fn read_tree_recursive(path: &PathBuf, current_depth: usize, max_depth: usize) -> Result<TreeNode, String> {
+    let name = path
+        .file_name()
+        .unwrap_or_else(|| path.as_os_str())
+        .to_string_lossy()
+        .to_string();
+
+    let path_str = path.to_string_lossy().to_string();
+    let metadata = fs::metadata(path)
+        .map_err(|e| format!("Failed to read metadata: {}", e))?;
+
+    if !metadata.is_dir() {
+        return Ok(TreeNode {
+            name,
+            path: path_str,
+            is_dir: false,
+            size: Some(metadata.len()),
+            children: None,
+        });
+    }
+
+    // If we've reached max depth, return folder without children
+    if current_depth >= max_depth {
+        return Ok(TreeNode {
+            name,
+            path: path_str,
+            is_dir: true,
+            size: None,
+            children: Some(Vec::new()),
+        });
+    }
+
+    let entries = fs::read_dir(path)
+        .map_err(|e| format!("Failed to read directory: {}", e))?;
+
+    let mut children = Vec::new();
+
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Failed to read entry: {}", e))?;
+        let entry_name = entry.file_name().to_string_lossy().to_string();
+
+        // Skip hidden files and common ignore patterns
+        if entry_name.starts_with('.')
+            || entry_name == "node_modules"
+            || entry_name == "target"
+            || entry_name == "__pycache__"
+            || entry_name == "dist"
+            || entry_name == "build" {
+            continue;
+        }
+
+        match read_tree_recursive(&entry.path(), current_depth + 1, max_depth) {
+            Ok(child) => children.push(child),
+            Err(_) => continue, // Skip entries that can't be read
+        }
+    }
+
+    // Sort: directories first, then files, alphabetically
+    children.sort_by(|a, b| {
+        match (a.is_dir, b.is_dir) {
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+        }
+    });
+
+    Ok(TreeNode {
+        name,
+        path: path_str,
+        is_dir: true,
+        size: None,
+        children: Some(children),
+    })
+}
+
+#[tauri::command]
 fn read_file_content(path: String) -> Result<String, String> {
     let file_path = PathBuf::from(&path);
 
@@ -414,6 +514,7 @@ pub fn run() {
             get_conversations,
             delete_conversation,
             read_directory,
+            read_directory_tree,
             read_file_content
         ])
         .run(tauri::generate_context!())
