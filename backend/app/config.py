@@ -19,9 +19,9 @@ class Settings(BaseSettings):
     DEFAULT_MAX_TOKENS: int = 2048
 
     # Default model versions
-    CLAUDE_MODEL: str = "claude-3-5-sonnet-20241022"
-    GPT_MODEL: str = "gpt-4-turbo"
-    GEMINI_MODEL: str = "gemini-pro"
+    CLAUDE_MODEL: str = "claude-3-haiku-20240307"
+    GPT_MODEL: str = "gpt-4"
+    GEMINI_MODEL: str = "gemini-1.5-flash"
 
     class Config:
         env_file = ".env"

@@ -93,7 +93,6 @@ class GeminiProvider:
             google_api_key=self.api_key,
             temperature=config.temperature,
             max_tokens=config.max_tokens,
-            streaming=True,
         )
 
         messages = self._convert_history(history)

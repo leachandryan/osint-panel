@@ -25,12 +25,12 @@ async def stream_message(request: ChatRequest):
         try:
             async for chunk in chat_service.stream_message(request):
                 event_data = json.dumps(chunk)
-                yield f"event: token\ndata: {event_data}\n\n"
+                yield f"data: {event_data}\n\n"
 
-            yield f"event: done\ndata: {json.dumps({'status': 'complete'})}\n\n"
+            yield f"data: [DONE]\n\n"
         except Exception as e:
-            error_data = json.dumps({"error": str(e)})
-            yield f"event: error\ndata: {error_data}\n\n"
+            error_data = json.dumps({"type": "error", "content": str(e)})
+            yield f"data: {error_data}\n\n"
 
     return StreamingResponse(
         event_generator(),

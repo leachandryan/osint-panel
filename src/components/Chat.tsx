@@ -2,9 +2,39 @@ import { useState, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { save } from "@tauri-apps/plugin-dialog";
+import {
+  Box,
+  Drawer,
+  AppBar,
+  Toolbar,
+  Typography,
+  Button,
+  IconButton,
+  TextField,
+  Select,
+  MenuItem,
+  FormControl,
+  InputLabel,
+  List,
+  ListItem,
+  ListItemButton,
+  ListItemText,
+  Paper,
+  Avatar,
+  CircularProgress,
+  Chip,
+  Divider,
+} from "@mui/material";
+import {
+  Add as AddIcon,
+  Send as SendIcon,
+  Folder as FolderIcon,
+  Download as DownloadIcon,
+  Delete as DeleteIcon,
+  AttachFile as AttachFileIcon,
+} from "@mui/icons-material";
 import FileBrowser, { SelectedFile } from "./FileBrowser";
 import { config } from "../config";
-import "./Chat.css";
 
 interface Message {
   id: string;
@@ -26,6 +56,8 @@ interface Conversation {
 interface ChatProps {
   username: string;
 }
+
+const DRAWER_WIDTH = 280;
 
 function Chat({ username }: ChatProps) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -159,7 +191,7 @@ function Chat({ username }: ChatProps) {
       model: selectedModel,
       api_key: apiKey,
       conversation_history: history,
-      model_config: {
+      config: {
         temperature: 0.7,
         max_tokens: 2048,
       },
@@ -330,7 +362,7 @@ function Chat({ username }: ChatProps) {
             msg.id === aiMessageId
               ? {
                   ...msg,
-                  content: `❌ Error: ${error.message || "Failed to get response from AI. Please check your API key and backend connection."}`,
+                  content: `Error: ${error.message || "Failed to get response from AI. Please check your API key and backend connection."}`,
                 }
               : msg
           );
@@ -439,193 +471,365 @@ function Chat({ username }: ChatProps) {
   };
 
   return (
-    <div className="chat-container">
-      {/* Sidebar */}
-      <div className="chat-sidebar">
-        <div className="sidebar-header">
-          <h2>LangChain</h2>
-        </div>
+    <Box sx={{ display: "flex", height: "100vh" }}>
+      {/* Sidebar Drawer */}
+      <Drawer
+        variant="permanent"
+        sx={{
+          width: DRAWER_WIDTH,
+          flexShrink: 0,
+          "& .MuiDrawer-paper": {
+            width: DRAWER_WIDTH,
+            boxSizing: "border-box",
+            backgroundColor: "#1e1e1e",
+            color: "#fff",
+          },
+        }}
+      >
+        <Box sx={{ p: 2 }}>
+          <Typography variant="h5" sx={{ fontWeight: 700, mb: 2 }}>
+            LangChain
+          </Typography>
 
-        <button className="new-chat-button" onClick={handleNewChat}>
-          <span className="plus-icon">+</span>
-          New Chat
-        </button>
-
-        <div className="model-selector">
-          <label>Model</label>
-          <select
-            value={selectedModel}
-            onChange={(e) => setSelectedModel(e.target.value as any)}
+          <Button
+            fullWidth
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={handleNewChat}
+            sx={{
+              mb: 2,
+              backgroundColor: "#2d2d2d",
+              "&:hover": { backgroundColor: "#3d3d3d" },
+            }}
           >
-            <option value="claude">Claude (Anthropic)</option>
-            <option value="gpt">GPT (OpenAI)</option>
-            <option value="gemini">Gemini (Google)</option>
-          </select>
-        </div>
+            New Chat
+          </Button>
+
+          <FormControl fullWidth sx={{ mb: 2 }}>
+            <InputLabel sx={{ color: "#aaa" }}>Model</InputLabel>
+            <Select
+              value={selectedModel}
+              label="Model"
+              onChange={(e) => setSelectedModel(e.target.value as any)}
+              sx={{
+                color: "#fff",
+                ".MuiOutlinedInput-notchedOutline": { borderColor: "#3d3d3d" },
+                "&:hover .MuiOutlinedInput-notchedOutline": { borderColor: "#4d4d4d" },
+                "&.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: "#5d5d5d" },
+                ".MuiSvgIcon-root": { color: "#fff" },
+              }}
+            >
+              <MenuItem value="claude">Claude (Anthropic)</MenuItem>
+              <MenuItem value="gpt">GPT (OpenAI)</MenuItem>
+              <MenuItem value="gemini">Gemini (Google)</MenuItem>
+            </Select>
+          </FormControl>
+        </Box>
+
+        <Divider sx={{ borderColor: "#3d3d3d" }} />
 
         {/* Chat History */}
-        <div className="chat-history">
-          <div className="history-label">Recent Chats</div>
+        <Box sx={{ flexGrow: 1, overflow: "auto", px: 1 }}>
+          <Typography variant="caption" sx={{ px: 2, py: 1, display: "block", color: "#888" }}>
+            Recent Chats
+          </Typography>
           {conversations.length === 0 ? (
-            <div className="history-empty">No chat history yet</div>
+            <Typography variant="body2" sx={{ px: 2, py: 2, color: "#666" }}>
+              No chat history yet
+            </Typography>
           ) : (
-            <div className="history-list">
+            <List dense>
               {conversations.map((conv) => (
-                <div
+                <ListItem
                   key={conv.id}
-                  className={`history-item ${currentConversation?.id === conv.id ? "active" : ""}`}
-                  onClick={() => handleLoadConversation(conv)}
+                  disablePadding
+                  secondaryAction={
+                    <IconButton
+                      edge="end"
+                      size="small"
+                      onClick={(e) => handleDeleteConversation(conv.id, e)}
+                      sx={{ color: "#888", "&:hover": { color: "#f44336" } }}
+                    >
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  }
                 >
-                  <div className="history-item-title">{conv.title}</div>
-                  <div className="history-item-meta">
-                    {conv.messages.length} messages
-                  </div>
-                  <button
-                    className="history-item-delete"
-                    onClick={(e) => handleDeleteConversation(conv.id, e)}
-                    title="Delete conversation"
+                  <ListItemButton
+                    selected={currentConversation?.id === conv.id}
+                    onClick={() => handleLoadConversation(conv)}
+                    sx={{
+                      borderRadius: 1,
+                      "&.Mui-selected": {
+                        backgroundColor: "#2d2d2d",
+                        "&:hover": { backgroundColor: "#3d3d3d" },
+                      },
+                      "&:hover": { backgroundColor: "#252525" },
+                    }}
                   >
-                    ×
-                  </button>
-                </div>
+                    <ListItemText
+                      primary={conv.title}
+                      secondary={`${conv.messages.length} messages`}
+                      primaryTypographyProps={{
+                        sx: { fontSize: "0.875rem", color: "#fff" },
+                      }}
+                      secondaryTypographyProps={{
+                        sx: { fontSize: "0.75rem", color: "#888" },
+                      }}
+                    />
+                  </ListItemButton>
+                </ListItem>
               ))}
-            </div>
+            </List>
           )}
-        </div>
+        </Box>
 
-        <div className="sidebar-footer">
-          <div className="user-info">
-            <div className="user-avatar">{username[0].toUpperCase()}</div>
-            <span className="user-name">{username}</span>
-          </div>
-        </div>
-      </div>
+        <Divider sx={{ borderColor: "#3d3d3d" }} />
+
+        {/* User Info Footer */}
+        <Box sx={{ p: 2, display: "flex", alignItems: "center", gap: 1 }}>
+          <Avatar sx={{ width: 32, height: 32, backgroundColor: "#4a90e2" }}>
+            {username[0].toUpperCase()}
+          </Avatar>
+          <Typography variant="body2" sx={{ color: "#fff" }}>
+            {username}
+          </Typography>
+        </Box>
+      </Drawer>
 
       {/* Main Chat Area */}
-      <div className="chat-main">
-        {/* Export Buttons and File Browser Toggle */}
-        <div className="chat-toolbar">
-          {currentConversation && currentConversation.messages.length > 0 && (
-            <>
-              <button className="toolbar-button" onClick={exportAsJSON} title="Export as JSON">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
-                </svg>
-                JSON
-              </button>
-              <button className="toolbar-button" onClick={exportAsMarkdown} title="Export as Markdown">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
-                </svg>
-                Markdown
-              </button>
-            </>
-          )}
-          <button
-            className={`toolbar-button ${showFileBrowser ? "active" : ""}`}
-            onClick={() => setShowFileBrowser(!showFileBrowser)}
-            title="Toggle file browser"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-            </svg>
-            Files {selectedFiles.length > 0 && `(${selectedFiles.length})`}
-          </button>
-        </div>
+      <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column" }}>
+        {/* AppBar Toolbar */}
+        <AppBar
+          position="static"
+          elevation={0}
+          sx={{
+            backgroundColor: "#2d2d2d",
+            borderBottom: "1px solid #3d3d3d",
+          }}
+        >
+          <Toolbar variant="dense">
+            {currentConversation && currentConversation.messages.length > 0 && (
+              <>
+                <Button
+                  size="small"
+                  startIcon={<DownloadIcon />}
+                  onClick={exportAsJSON}
+                  sx={{ color: "#fff", mr: 1 }}
+                >
+                  JSON
+                </Button>
+                <Button
+                  size="small"
+                  startIcon={<DownloadIcon />}
+                  onClick={exportAsMarkdown}
+                  sx={{ color: "#fff", mr: 1 }}
+                >
+                  Markdown
+                </Button>
+              </>
+            )}
+            <Button
+              size="small"
+              startIcon={<FolderIcon />}
+              onClick={() => setShowFileBrowser(!showFileBrowser)}
+              sx={{
+                color: "#fff",
+                backgroundColor: showFileBrowser ? "#3d3d3d" : "transparent",
+                "&:hover": { backgroundColor: "#3d3d3d" },
+              }}
+            >
+              Files {selectedFiles.length > 0 && `(${selectedFiles.length})`}
+            </Button>
+          </Toolbar>
+        </AppBar>
 
-        <div className="chat-messages">
+        {/* Messages Area */}
+        <Box
+          sx={{
+            flexGrow: 1,
+            overflow: "auto",
+            p: 3,
+            backgroundColor: "#1a1a1a",
+          }}
+        >
           {!currentConversation || currentConversation.messages.length === 0 ? (
-            <div className="empty-state">
-              <h2>Start a conversation</h2>
-              <p>Select a model and send a message to begin chatting with AI.</p>
-              <div className="model-badge">{getModelDisplayName(selectedModel)}</div>
-            </div>
+            <Box
+              sx={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                height: "100%",
+                color: "#888",
+              }}
+            >
+              <Typography variant="h5" sx={{ mb: 2, color: "#fff" }}>
+                Start a conversation
+              </Typography>
+              <Typography variant="body1" sx={{ mb: 2 }}>
+                Select a model and send a message to begin chatting with AI.
+              </Typography>
+              <Chip label={getModelDisplayName(selectedModel)} sx={{ backgroundColor: "#2d2d2d", color: "#fff" }} />
+            </Box>
           ) : (
             <>
               {currentConversation.messages.map((message) => (
-                <div
+                <Box
                   key={message.id}
-                  className={`message ${message.role === "user" ? "message-user" : "message-assistant"}`}
+                  sx={{
+                    display: "flex",
+                    gap: 2,
+                    mb: 3,
+                    alignItems: "flex-start",
+                  }}
                 >
-                  <div className="message-avatar">
+                  <Avatar
+                    sx={{
+                      backgroundColor: message.role === "user" ? "#4a90e2" : "#666",
+                      width: 36,
+                      height: 36,
+                    }}
+                  >
                     {message.role === "user" ? username[0].toUpperCase() : "AI"}
-                  </div>
-                  <div className="message-content">
-                    <div className="message-header">
-                      <span className="message-sender">
+                  </Avatar>
+                  <Box sx={{ flexGrow: 1, maxWidth: "calc(100% - 52px)" }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 600, color: "#fff" }}>
                         {message.role === "user" ? username : getModelDisplayName(currentConversation.model)}
-                      </span>
-                      <span className="message-time">
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: "#888" }}>
                         {message.timestamp.toLocaleTimeString([], {
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
-                      </span>
-                    </div>
-                    <div className="message-text">{message.content}</div>
-                    {message.files && message.files.length > 0 && (
-                      <div className="message-files">
-                        <div className="files-header">📎 Attached Files ({message.files.length}):</div>
-                        {message.files.map((file, idx) => (
-                          <div key={idx} className="attached-file">
-                            <span className="file-icon">📄</span>
-                            <span className="file-name">{file.name}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
+                      </Typography>
+                    </Box>
+                    <Paper
+                      sx={{
+                        p: 2,
+                        backgroundColor: message.role === "user" ? "#2d2d2d" : "#1e1e1e",
+                        color: "#fff",
+                        border: "1px solid #3d3d3d",
+                        borderRadius: 2,
+                        whiteSpace: "pre-wrap",
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      <Typography variant="body2">{message.content}</Typography>
+                      {message.files && message.files.length > 0 && (
+                        <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid #3d3d3d" }}>
+                          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 1 }}>
+                            <AttachFileIcon fontSize="small" sx={{ color: "#888" }} />
+                            <Typography variant="caption" sx={{ color: "#888" }}>
+                              Attached Files ({message.files.length}):
+                            </Typography>
+                          </Box>
+                          {message.files.map((file, idx) => (
+                            <Chip
+                              key={idx}
+                              label={file.name}
+                              size="small"
+                              sx={{
+                                mr: 1,
+                                mb: 1,
+                                backgroundColor: "#3d3d3d",
+                                color: "#fff",
+                              }}
+                            />
+                          ))}
+                        </Box>
+                      )}
+                    </Paper>
+                  </Box>
+                </Box>
               ))}
               {isLoading && (
-                <div className="message message-assistant">
-                  <div className="message-avatar">AI</div>
-                  <div className="message-content">
-                    <div className="message-header">
-                      <span className="message-sender">{getModelDisplayName(selectedModel)}</span>
-                    </div>
-                    <div className="message-text typing-indicator">
-                      <span></span>
-                      <span></span>
-                      <span></span>
-                    </div>
-                  </div>
-                </div>
+                <Box
+                  sx={{
+                    display: "flex",
+                    gap: 2,
+                    mb: 3,
+                    alignItems: "flex-start",
+                  }}
+                >
+                  <Avatar sx={{ backgroundColor: "#666", width: 36, height: 36 }}>
+                    AI
+                  </Avatar>
+                  <Box sx={{ flexGrow: 1 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 600, color: "#fff", mb: 0.5 }}>
+                      {getModelDisplayName(selectedModel)}
+                    </Typography>
+                    <Paper
+                      sx={{
+                        p: 2,
+                        backgroundColor: "#1e1e1e",
+                        border: "1px solid #3d3d3d",
+                        borderRadius: 2,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 1,
+                      }}
+                    >
+                      <CircularProgress size={16} sx={{ color: "#888" }} />
+                      <Typography variant="body2" sx={{ color: "#888" }}>
+                        Thinking...
+                      </Typography>
+                    </Paper>
+                  </Box>
+                </Box>
               )}
               <div ref={messagesEndRef} />
             </>
           )}
-        </div>
+        </Box>
 
-        <div className="chat-input-container">
-          <div className="chat-input-wrapper">
-            <textarea
-              className="chat-input"
+        {/* Input Area */}
+        <Box
+          sx={{
+            p: 2,
+            backgroundColor: "#2d2d2d",
+            borderTop: "1px solid #3d3d3d",
+          }}
+        >
+          <Box sx={{ display: "flex", gap: 1, alignItems: "flex-end" }}>
+            <TextField
+              fullWidth
+              multiline
+              maxRows={4}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyPress={handleKeyPress}
               placeholder="Type your message..."
-              rows={1}
+              variant="outlined"
+              sx={{
+                "& .MuiOutlinedInput-root": {
+                  color: "#fff",
+                  backgroundColor: "#1e1e1e",
+                  "& fieldset": { borderColor: "#3d3d3d" },
+                  "&:hover fieldset": { borderColor: "#4d4d4d" },
+                  "&.Mui-focused fieldset": { borderColor: "#5d5d5d" },
+                },
+                "& .MuiInputBase-input::placeholder": {
+                  color: "#666",
+                  opacity: 1,
+                },
+              }}
             />
-            <button
-              className="send-button"
+            <IconButton
               onClick={handleSend}
               disabled={!input.trim() || isLoading}
+              sx={{
+                backgroundColor: "#4a90e2",
+                color: "#fff",
+                "&:hover": { backgroundColor: "#357abd" },
+                "&:disabled": { backgroundColor: "#3d3d3d", color: "#666" },
+              }}
             >
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      </div>
+              <SendIcon />
+            </IconButton>
+          </Box>
+        </Box>
+      </Box>
 
       {/* File Browser Panel */}
       {showFileBrowser && (
@@ -634,7 +838,7 @@ function Chat({ username }: ChatProps) {
           selectedFiles={selectedFiles}
         />
       )}
-    </div>
+    </Box>
   );
 }
 
