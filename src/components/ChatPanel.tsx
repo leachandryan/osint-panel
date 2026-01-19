@@ -13,14 +13,17 @@ import {
   Avatar,
   CircularProgress,
   Chip,
+  Tooltip,
 } from "@mui/material";
 import {
   Send as SendIcon,
   AttachFile as AttachFileIcon,
   Add as AddIcon,
+  SmartToy as AgentIcon,
 } from "@mui/icons-material";
 import { SelectedFile } from "./FileBrowser";
 import { config } from "../config";
+import { AIAction, AIActionsPanel, parseAIActions, executeAction } from "./AIActions";
 
 interface Message {
   id: string;
@@ -28,6 +31,7 @@ interface Message {
   content: string;
   timestamp: Date;
   files?: SelectedFile[];
+  actions?: AIAction[];
 }
 
 interface Conversation {
@@ -43,13 +47,17 @@ interface ChatPanelProps {
   username: string;
   selectedFiles?: SelectedFile[];
   onClearSelectedFiles?: () => void;
+  workspaceRoot?: string;
+  onFileChanged?: (path: string) => void;
 }
 
-function ChatPanel({ username, selectedFiles = [], onClearSelectedFiles }: ChatPanelProps) {
+function ChatPanel({ username, selectedFiles = [], onClearSelectedFiles, workspaceRoot, onFileChanged }: ChatPanelProps) {
   const [currentConversation, setCurrentConversation] = useState<Conversation | null>(null);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [selectedModel, setSelectedModel] = useState<"claude" | "gpt" | "gemini">("claude");
+  const [agentMode, setAgentMode] = useState(false);
+  const [pendingActions, setPendingActions] = useState<AIAction[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -108,10 +116,19 @@ function ChatPanel({ username, selectedFiles = [], onClearSelectedFiles }: ChatP
     }
 
     // Convert conversation history to backend format
-    const history = currentConversation?.messages.map(msg => ({
+    const history: { role: string; content: string }[] = currentConversation?.messages.map(msg => ({
       role: msg.role,
       content: msg.content,
     })) || [];
+
+    // Add system prompt for agent mode
+    const agentSystemPrompt = getAgentSystemPrompt();
+    if (agentSystemPrompt) {
+      history.unshift({
+        role: "system",
+        content: agentSystemPrompt,
+      });
+    }
 
     // Prepare file context
     const fileContext = files.map(file => ({
@@ -288,6 +305,25 @@ function ChatPanel({ username, selectedFiles = [], onClearSelectedFiles }: ChatP
       // onComplete
       () => {
         setIsLoading(false);
+
+        // Parse AI response for actions if in agent mode
+        if (agentMode && accumulatedContent) {
+          const { cleanedResponse, actions } = parseAIActions(accumulatedContent);
+
+          if (actions.length > 0) {
+            // Update the message with cleaned response
+            setCurrentConversation((prev) => {
+              if (!prev) return null;
+              const updatedMessages = prev.messages.map((msg) =>
+                msg.id === aiMessageId ? { ...msg, content: cleanedResponse, actions } : msg
+              );
+              return { ...prev, messages: updatedMessages };
+            });
+
+            // Add actions to pending list
+            setPendingActions(prev => [...prev, ...actions]);
+          }
+        }
       },
       // onError
       (error: Error) => {
@@ -329,6 +365,79 @@ function ChatPanel({ username, selectedFiles = [], onClearSelectedFiles }: ChatP
     return names[model as keyof typeof names] || model;
   };
 
+  // AI Action handlers
+  const handleApproveAction = async (actionId: string) => {
+    const action = pendingActions.find(a => a.id === actionId);
+    if (!action) return;
+
+    // Update status to executing
+    setPendingActions(prev => prev.map(a =>
+      a.id === actionId ? { ...a, status: "executing" as const } : a
+    ));
+
+    // Execute the action
+    const result = await executeAction(action);
+
+    // Update with result
+    setPendingActions(prev => prev.map(a =>
+      a.id === actionId ? result : a
+    ));
+
+    // If file was changed, notify parent
+    if ((result.type === "write_file" || result.type === "edit_file") && result.status === "completed" && onFileChanged) {
+      onFileChanged(result.filePath || "");
+    }
+  };
+
+  const handleRejectAction = (actionId: string) => {
+    setPendingActions(prev => prev.map(a =>
+      a.id === actionId ? { ...a, status: "rejected" as const } : a
+    ));
+  };
+
+  const handleApproveAllActions = async () => {
+    const pending = pendingActions.filter(a => a.status === "pending");
+    for (const action of pending) {
+      await handleApproveAction(action.id);
+    }
+  };
+
+  const handleRejectAllActions = () => {
+    setPendingActions(prev => prev.map(a =>
+      a.status === "pending" ? { ...a, status: "rejected" as const } : a
+    ));
+  };
+
+  // Get system prompt for agent mode
+  const getAgentSystemPrompt = () => {
+    if (!agentMode) return "";
+
+    return `You are an AI coding assistant with the ability to read files, write files, edit files, and run terminal commands. When you need to perform these actions, use the following XML-like tags:
+
+To read a file:
+<read_file path="/absolute/path/to/file"/>
+
+To write a new file or overwrite existing:
+<write_file path="/absolute/path/to/file">
+file content here
+</write_file>
+
+To edit part of an existing file (find and replace):
+<edit_file path="/absolute/path/to/file"><old>exact text to find</old><new>replacement text</new></edit_file>
+
+To run a terminal command:
+<run_command cwd="/optional/working/directory">command here</run_command>
+
+${workspaceRoot ? `The current workspace root is: ${workspaceRoot}` : ""}
+
+Important:
+- Always use absolute paths for file operations
+- For edit_file, the <old> section must exactly match text in the file
+- Commands will be executed with user approval
+- Explain what you're doing before and after using these tools
+- If you're unsure about a path, ask the user first`;
+  };
+
   return (
     <Box
       sx={{
@@ -360,15 +469,37 @@ function ChatPanel({ username, selectedFiles = [], onClearSelectedFiles }: ChatP
               sx={{ backgroundColor: "#2d2d2d", color: "#aaa" }}
             />
           )}
+          {agentMode && (
+            <Chip
+              label="Agent Mode"
+              size="small"
+              sx={{ backgroundColor: "#4caf50", color: "#fff", fontWeight: 600 }}
+            />
+          )}
         </Box>
-        <IconButton
-          onClick={handleNewChat}
-          size="small"
-          sx={{ color: "#fff", "&:hover": { backgroundColor: "#3d3d3d" } }}
-          title="New Chat"
-        >
-          <AddIcon />
-        </IconButton>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+          <Tooltip title={agentMode ? "Disable Agent Mode" : "Enable Agent Mode (allows AI to read/write files and run commands)"}>
+            <IconButton
+              onClick={() => setAgentMode(!agentMode)}
+              size="small"
+              sx={{
+                color: agentMode ? "#4caf50" : "#888",
+                backgroundColor: agentMode ? "rgba(76, 175, 80, 0.1)" : "transparent",
+                "&:hover": { backgroundColor: agentMode ? "rgba(76, 175, 80, 0.2)" : "#3d3d3d" },
+              }}
+            >
+              <AgentIcon />
+            </IconButton>
+          </Tooltip>
+          <IconButton
+            onClick={handleNewChat}
+            size="small"
+            sx={{ color: "#fff", "&:hover": { backgroundColor: "#3d3d3d" } }}
+            title="New Chat"
+          >
+            <AddIcon />
+          </IconButton>
+        </Box>
       </Box>
 
       {/* Model Selector */}
@@ -393,6 +524,19 @@ function ChatPanel({ username, selectedFiles = [], onClearSelectedFiles }: ChatP
           </Select>
         </FormControl>
       </Box>
+
+      {/* Pending Actions Panel */}
+      {pendingActions.length > 0 && (
+        <Box sx={{ p: 2, borderBottom: "1px solid #3d3d3d" }}>
+          <AIActionsPanel
+            actions={pendingActions}
+            onApprove={handleApproveAction}
+            onReject={handleRejectAction}
+            onApproveAll={handleApproveAllActions}
+            onRejectAll={handleRejectAllActions}
+          />
+        </Box>
+      )}
 
       {/* Messages Area */}
       <Box

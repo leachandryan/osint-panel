@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { Allotment } from "allotment";
 import "allotment/dist/style.css";
 import FileBrowser, { SelectedFile } from "./FileBrowser";
@@ -156,6 +157,19 @@ function Editor({ username }: EditorProps) {
             username={username}
             selectedFiles={selectedFiles}
             onClearSelectedFiles={() => setSelectedFiles([])}
+            workspaceRoot={workspaceRoot}
+            onFileChanged={(path) => {
+              // Refresh the file if it's open in the editor
+              const openFile = openFiles.find(f => f.path === path);
+              if (openFile) {
+                // Re-read the file content
+                invoke<string>("read_file_content", { path }).then((content) => {
+                  setOpenFiles(openFiles.map(f =>
+                    f.path === path ? { ...f, content, savedContent: content, isDirty: false } : f
+                  ));
+                }).catch(console.error);
+              }
+            }}
           />
         </Allotment.Pane>
       </Allotment>

@@ -59,8 +59,6 @@ interface ChatProps {
   onSwitchToFileEditor?: () => void;
 }
 
-const DRAWER_WIDTH = 280;
-
 function Chat({ username, onSwitchToFileEditor }: ChatProps) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [currentConversation, setCurrentConversation] = useState<Conversation | null>(null);
@@ -419,38 +417,6 @@ function Chat({ username, onSwitchToFileEditor }: ChatProps) {
       }
     } catch (error) {
       console.error("Failed to export as JSON:", error);
-    }
-  };
-
-  const exportAsMarkdown = async () => {
-    if (!currentConversation) return;
-
-    try {
-      const filePath = await save({
-        defaultPath: `chat-${currentConversation.id}.md`,
-        filters: [{
-          name: "Markdown",
-          extensions: ["md"],
-        }],
-      });
-
-      if (filePath) {
-        let markdown = `# ${currentConversation.title}\n\n`;
-        markdown += `**Model:** ${getModelDisplayName(currentConversation.model)}\n`;
-        markdown += `**Created:** ${currentConversation.createdAt.toLocaleString()}\n\n`;
-        markdown += `---\n\n`;
-
-        currentConversation.messages.forEach((msg) => {
-          const role = msg.role === "user" ? "User" : getModelDisplayName(currentConversation.model);
-          const time = msg.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-          markdown += `## ${role} (${time})\n\n`;
-          markdown += `${msg.content}\n\n`;
-        });
-
-        await writeTextFile(filePath, markdown);
-      }
-    } catch (error) {
-      console.error("Failed to export as Markdown:", error);
     }
   };
 
