@@ -495,6 +495,119 @@ fn read_file_content(path: String) -> Result<String, String> {
         .map_err(|e| format!("Failed to read file: {}", e))
 }
 
+// File operation commands
+#[tauri::command]
+fn save_file_content(path: String, content: String) -> Result<(), String> {
+    let file_path = PathBuf::from(&path);
+
+    // Create parent directories if they don't exist
+    if let Some(parent) = file_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create parent directories: {}", e))?;
+    }
+
+    fs::write(&file_path, content)
+        .map_err(|e| format!("Failed to write file: {}", e))
+}
+
+#[tauri::command]
+fn create_file(path: String, content: Option<String>) -> Result<(), String> {
+    let file_path = PathBuf::from(&path);
+
+    if file_path.exists() {
+        return Err(format!("File already exists: {}", path));
+    }
+
+    // Create parent directories if they don't exist
+    if let Some(parent) = file_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create parent directories: {}", e))?;
+    }
+
+    fs::write(&file_path, content.unwrap_or_default())
+        .map_err(|e| format!("Failed to create file: {}", e))
+}
+
+#[tauri::command]
+fn delete_file(path: String) -> Result<(), String> {
+    let file_path = PathBuf::from(&path);
+
+    if !file_path.exists() {
+        return Err(format!("File does not exist: {}", path));
+    }
+
+    if file_path.is_dir() {
+        return Err(format!("Cannot delete directory with this command: {}", path));
+    }
+
+    fs::remove_file(&file_path)
+        .map_err(|e| format!("Failed to delete file: {}", e))
+}
+
+#[tauri::command]
+fn rename_file(old_path: String, new_path: String) -> Result<(), String> {
+    let old_file_path = PathBuf::from(&old_path);
+    let new_file_path = PathBuf::from(&new_path);
+
+    if !old_file_path.exists() {
+        return Err(format!("File does not exist: {}", old_path));
+    }
+
+    if new_file_path.exists() {
+        return Err(format!("Target file already exists: {}", new_path));
+    }
+
+    // Create parent directories for new path if they don't exist
+    if let Some(parent) = new_file_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create parent directories: {}", e))?;
+    }
+
+    fs::rename(&old_file_path, &new_file_path)
+        .map_err(|e| format!("Failed to rename file: {}", e))
+}
+
+use std::process::{Command, Stdio};
+use std::io::{BufRead, BufReader};
+
+#[tauri::command]
+fn execute_command(command: String, cwd: Option<String>) -> Result<String, String> {
+    let shell = if cfg!(target_os = "windows") {
+        "cmd"
+    } else {
+        "sh"
+    };
+
+    let shell_arg = if cfg!(target_os = "windows") {
+        "/C"
+    } else {
+        "-c"
+    };
+
+    let mut cmd = Command::new(shell);
+    cmd.arg(shell_arg).arg(&command);
+
+    // Set working directory if provided
+    if let Some(dir) = cwd {
+        cmd.current_dir(dir);
+    }
+
+    cmd.stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let output = cmd.output()
+        .map_err(|e| format!("Failed to execute command: {}", e))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+
+    if !stderr.is_empty() {
+        Ok(format!("{}{}", stdout, stderr))
+    } else {
+        Ok(stdout)
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -515,7 +628,12 @@ pub fn run() {
             delete_conversation,
             read_directory,
             read_directory_tree,
-            read_file_content
+            read_file_content,
+            save_file_content,
+            create_file,
+            delete_file,
+            rename_file,
+            execute_command
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

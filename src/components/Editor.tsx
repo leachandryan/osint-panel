@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Box, Paper } from "@mui/material";
+import { Allotment } from "allotment";
+import "allotment/dist/style.css";
 import FileBrowser, { SelectedFile } from "./FileBrowser";
 import CodeEditor from "./CodeEditor";
 import ChatPanel from "./ChatPanel";
@@ -14,13 +15,16 @@ interface OpenFile {
   name: string;
   content: string;
   language?: string;
+  isDirty?: boolean;
+  savedContent?: string;
 }
 
 function Editor({ username }: EditorProps) {
   const [selectedFiles, setSelectedFiles] = useState<SelectedFile[]>([]);
   const [openFiles, setOpenFiles] = useState<OpenFile[]>([]);
   const [activeFilePath, setActiveFilePath] = useState<string | null>(null);
-  const [showTerminal, setShowTerminal] = useState(true);
+  const [workspaceRoot, setWorkspaceRoot] = useState<string>("");
+  const [isTerminalCollapsed, setIsTerminalCollapsed] = useState(false);
 
   const handleFilesSelected = (files: SelectedFile[]) => {
     setSelectedFiles(files);
@@ -45,7 +49,9 @@ function Editor({ username }: EditorProps) {
         path: file.path,
         name: file.name,
         content: file.content || "",
+        savedContent: file.content || "",
         language: getLanguageFromFilename(file.name),
+        isDirty: false,
       };
       setOpenFiles([...openFiles, newFile]);
       setActiveFilePath(file.path);
@@ -63,9 +69,13 @@ function Editor({ username }: EditorProps) {
   };
 
   const handleContentChange = (path: string, newContent: string) => {
-    setOpenFiles(openFiles.map(f =>
-      f.path === path ? { ...f, content: newContent } : f
-    ));
+    setOpenFiles(openFiles.map(f => {
+      if (f.path === path) {
+        const isDirty = newContent !== (f.savedContent || "");
+        return { ...f, content: newContent, isDirty };
+      }
+      return f;
+    }));
   };
 
   const getLanguageFromFilename = (filename: string): string => {
@@ -104,44 +114,52 @@ function Editor({ username }: EditorProps) {
   const activeFile = openFiles.find(f => f.path === activeFilePath);
 
   return (
-    <Box sx={{ display: 'flex', height: '100%', overflow: 'hidden' }}>
-      {/* File Browser - Left Panel */}
-      <Box sx={{ width: 300, borderRight: 1, borderColor: 'divider' }}>
-        <FileBrowser
-          onFilesSelected={handleFilesSelected}
-          selectedFiles={selectedFiles}
-        />
-      </Box>
+    <div style={{ width: '100%', height: '100%' }}>
+      <Allotment>
+        {/* File Browser - Left (Full Height) */}
+        <Allotment.Pane minSize={150} preferredSize={250}>
+          <FileBrowser
+            onFilesSelected={handleFilesSelected}
+            selectedFiles={selectedFiles}
+            onRootPathChange={setWorkspaceRoot}
+          />
+        </Allotment.Pane>
 
-      {/* Main Content - Center and Right Panels */}
-      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-        {/* Top: Editor and Chat side by side */}
-        <Box sx={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-          {/* Code Editor - Center Panel */}
-          <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', borderRight: 1, borderColor: 'divider' }}>
-            <CodeEditor
-              openFiles={openFiles}
-              activeFile={activeFile}
-              onFileSelect={setActiveFilePath}
-              onFileClose={handleFileClose}
-              onContentChange={handleContentChange}
-            />
-          </Box>
+        {/* Middle Section: Editor on top, Terminal on bottom */}
+        <Allotment.Pane minSize={300}>
+          <Allotment vertical>
+            {/* Code Editor - Top */}
+            <Allotment.Pane minSize={200}>
+              <CodeEditor
+                openFiles={openFiles}
+                activeFile={activeFile}
+                onFileSelect={setActiveFilePath}
+                onFileClose={handleFileClose}
+                onContentChange={handleContentChange}
+              />
+            </Allotment.Pane>
 
-          {/* Chat Panel - Right Panel */}
-          <Box sx={{ width: 400 }}>
-            <ChatPanel username={username} />
-          </Box>
-        </Box>
+            {/* Terminal - Bottom */}
+            <Allotment.Pane minSize={100} preferredSize={200}>
+              <Terminal
+                workingDirectory={workspaceRoot}
+                onToggleCollapse={() => setIsTerminalCollapsed(!isTerminalCollapsed)}
+                isCollapsed={false}
+              />
+            </Allotment.Pane>
+          </Allotment>
+        </Allotment.Pane>
 
-        {/* Bottom: Terminal */}
-        {showTerminal && (
-          <Box sx={{ height: 250, borderTop: 1, borderColor: 'divider' }}>
-            <Terminal onClose={() => setShowTerminal(false)} />
-          </Box>
-        )}
-      </Box>
-    </Box>
+        {/* Chat Panel - Right (Full Height) */}
+        <Allotment.Pane minSize={250} preferredSize={350}>
+          <ChatPanel
+            username={username}
+            selectedFiles={selectedFiles}
+            onClearSelectedFiles={() => setSelectedFiles([])}
+          />
+        </Allotment.Pane>
+      </Allotment>
+    </div>
   );
 }
 

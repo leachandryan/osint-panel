@@ -2,13 +2,11 @@ import { useState, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { save } from "@tauri-apps/plugin-dialog";
+import { Allotment } from "allotment";
+import "allotment/dist/style.css";
 import {
   Box,
-  Drawer,
-  AppBar,
-  Toolbar,
   Typography,
-  Button,
   IconButton,
   TextField,
   Select,
@@ -24,16 +22,19 @@ import {
   CircularProgress,
   Chip,
   Divider,
+  Button,
+  Tooltip,
+  Snackbar,
+  Alert,
 } from "@mui/material";
 import {
   Add as AddIcon,
   Send as SendIcon,
-  Folder as FolderIcon,
-  Download as DownloadIcon,
   Delete as DeleteIcon,
   AttachFile as AttachFileIcon,
+  ContentCopy as ContentCopyIcon,
 } from "@mui/icons-material";
-import FileBrowser, { SelectedFile } from "./FileBrowser";
+import { SelectedFile } from "./FileBrowser";
 import { config } from "../config";
 
 interface Message {
@@ -55,18 +56,19 @@ interface Conversation {
 
 interface ChatProps {
   username: string;
+  onSwitchToFileEditor?: () => void;
 }
 
 const DRAWER_WIDTH = 280;
 
-function Chat({ username }: ChatProps) {
+function Chat({ username, onSwitchToFileEditor }: ChatProps) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [currentConversation, setCurrentConversation] = useState<Conversation | null>(null);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [selectedModel, setSelectedModel] = useState<"claude" | "gpt" | "gemini">("claude");
   const [selectedFiles, setSelectedFiles] = useState<SelectedFile[]>([]);
-  const [showFileBrowser, setShowFileBrowser] = useState(false);
+  const [copySnackbarOpen, setCopySnackbarOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -92,15 +94,6 @@ function Chat({ username }: ChatProps) {
         e.preventDefault();
         handleNewChat();
       }
-      // Cmd/Ctrl + B: Toggle file browser
-      if ((e.metaKey || e.ctrlKey) && e.key === "b") {
-        e.preventDefault();
-        setShowFileBrowser((prev) => !prev);
-      }
-      // Escape: Close file browser
-      if (e.key === "Escape" && showFileBrowser) {
-        setShowFileBrowser(false);
-      }
       // Cmd/Ctrl + E: Export current conversation as JSON
       if ((e.metaKey || e.ctrlKey) && e.key === "e" && currentConversation) {
         e.preventDefault();
@@ -110,7 +103,7 @@ function Chat({ username }: ChatProps) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showFileBrowser, currentConversation]);
+  }, [currentConversation]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -470,22 +463,32 @@ function Chat({ username }: ChatProps) {
     return names[model as keyof typeof names] || model;
   };
 
+  const handleCopyMessage = async (content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopySnackbarOpen(true);
+    } catch (error) {
+      console.error("Failed to copy to clipboard:", error);
+    }
+  };
+
   return (
-    <Box sx={{ display: "flex", height: "100vh" }}>
-      {/* Sidebar Drawer */}
-      <Drawer
-        variant="permanent"
-        sx={{
-          width: DRAWER_WIDTH,
-          flexShrink: 0,
-          "& .MuiDrawer-paper": {
-            width: DRAWER_WIDTH,
-            boxSizing: "border-box",
-            backgroundColor: "#1e1e1e",
-            color: "#fff",
-          },
-        }}
-      >
+    <Box sx={{ display: "flex", height: "100%", width: "100%" }}>
+      <Allotment>
+        {/* Sidebar */}
+        <Allotment.Pane minSize={200} preferredSize={280} maxSize={400}>
+          <Box
+            sx={{
+              width: "100%",
+              height: "100%",
+              display: "flex",
+              flexDirection: "column",
+              backgroundColor: "#1e1e1e",
+              color: "#fff",
+              borderRight: 1,
+              borderColor: 'divider',
+            }}
+          >
         <Box sx={{ p: 2 }}>
           <Typography variant="h5" sx={{ fontWeight: 700, mb: 2 }}>
             LangChain
@@ -586,7 +589,7 @@ function Chat({ username }: ChatProps) {
         <Divider sx={{ borderColor: "#3d3d3d" }} />
 
         {/* User Info Footer */}
-        <Box sx={{ p: 2, display: "flex", alignItems: "center", gap: 1 }}>
+        <Box sx={{ p: 2, display: "flex", alignItems: "center", gap: 1, borderTop: "1px solid #3d3d3d", mt: "auto" }}>
           <Avatar sx={{ width: 32, height: 32, backgroundColor: "#4a90e2" }}>
             {username[0].toUpperCase()}
           </Avatar>
@@ -594,59 +597,16 @@ function Chat({ username }: ChatProps) {
             {username}
           </Typography>
         </Box>
-      </Drawer>
+      </Box>
+        </Allotment.Pane>
 
-      {/* Main Chat Area */}
-      <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column" }}>
-        {/* AppBar Toolbar */}
-        <AppBar
-          position="static"
-          elevation={0}
-          sx={{
-            backgroundColor: "#2d2d2d",
-            borderBottom: "1px solid #3d3d3d",
-          }}
-        >
-          <Toolbar variant="dense">
-            {currentConversation && currentConversation.messages.length > 0 && (
-              <>
-                <Button
-                  size="small"
-                  startIcon={<DownloadIcon />}
-                  onClick={exportAsJSON}
-                  sx={{ color: "#fff", mr: 1 }}
-                >
-                  JSON
-                </Button>
-                <Button
-                  size="small"
-                  startIcon={<DownloadIcon />}
-                  onClick={exportAsMarkdown}
-                  sx={{ color: "#fff", mr: 1 }}
-                >
-                  Markdown
-                </Button>
-              </>
-            )}
-            <Button
-              size="small"
-              startIcon={<FolderIcon />}
-              onClick={() => setShowFileBrowser(!showFileBrowser)}
-              sx={{
-                color: "#fff",
-                backgroundColor: showFileBrowser ? "#3d3d3d" : "transparent",
-                "&:hover": { backgroundColor: "#3d3d3d" },
-              }}
-            >
-              Files {selectedFiles.length > 0 && `(${selectedFiles.length})`}
-            </Button>
-          </Toolbar>
-        </AppBar>
-
+        {/* Main Chat Area */}
+        <Allotment.Pane minSize={400}>
+          <Box sx={{ height: "100%", display: "flex", flexDirection: "column", overflow: "hidden" }}>
         {/* Messages Area */}
         <Box
           sx={{
-            flexGrow: 1,
+            flex: 1,
             overflow: "auto",
             p: 3,
             backgroundColor: "#1a1a1a",
@@ -713,9 +673,33 @@ function Chat({ username }: ChatProps) {
                         borderRadius: 2,
                         whiteSpace: "pre-wrap",
                         wordBreak: "break-word",
+                        position: "relative",
+                        "&:hover .copy-button": {
+                          opacity: 1,
+                        },
                       }}
                     >
                       <Typography variant="body2">{message.content}</Typography>
+                      <Tooltip title="Copy message">
+                        <IconButton
+                          className="copy-button"
+                          size="small"
+                          onClick={() => handleCopyMessage(message.content)}
+                          sx={{
+                            position: "absolute",
+                            top: 8,
+                            right: 8,
+                            opacity: 0,
+                            transition: "opacity 0.2s",
+                            backgroundColor: "#3d3d3d",
+                            "&:hover": {
+                              backgroundColor: "#4d4d4d",
+                            },
+                          }}
+                        >
+                          <ContentCopyIcon sx={{ fontSize: 16, color: "#fff" }} />
+                        </IconButton>
+                      </Tooltip>
                       {message.files && message.files.length > 0 && (
                         <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid #3d3d3d" }}>
                           <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 1 }}>
@@ -792,6 +776,17 @@ function Chat({ username }: ChatProps) {
           }}
         >
           <Box sx={{ display: "flex", gap: 1, alignItems: "flex-end" }}>
+            <IconButton
+              onClick={onSwitchToFileEditor}
+              sx={{
+                color: "#fff",
+                backgroundColor: "#2d2d2d",
+                "&:hover": { backgroundColor: "#3d3d3d" },
+              }}
+              title="Attach files or folders"
+            >
+              <AttachFileIcon />
+            </IconButton>
             <TextField
               fullWidth
               multiline
@@ -829,15 +824,21 @@ function Chat({ username }: ChatProps) {
             </IconButton>
           </Box>
         </Box>
-      </Box>
+          </Box>
+        </Allotment.Pane>
+      </Allotment>
 
-      {/* File Browser Panel */}
-      {showFileBrowser && (
-        <FileBrowser
-          onFilesSelected={setSelectedFiles}
-          selectedFiles={selectedFiles}
-        />
-      )}
+      {/* Copy confirmation snackbar */}
+      <Snackbar
+        open={copySnackbarOpen}
+        autoHideDuration={2000}
+        onClose={() => setCopySnackbarOpen(false)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert onClose={() => setCopySnackbarOpen(false)} severity="success" sx={{ width: "100%" }}>
+          Message copied to clipboard!
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

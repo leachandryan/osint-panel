@@ -12,6 +12,14 @@ import {
   Divider,
   TextField,
   InputAdornment,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Menu,
+  MenuItem,
+  ListItemIcon,
+  ListItemText,
 } from "@mui/material";
 import { SimpleTreeView } from "@mui/x-tree-view/SimpleTreeView";
 import { TreeItem } from "@mui/x-tree-view/TreeItem";
@@ -21,6 +29,11 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import ClearIcon from "@mui/icons-material/Clear";
 import CreateNewFolderIcon from "@mui/icons-material/CreateNewFolder";
 import SearchIcon from "@mui/icons-material/Search";
+import AddIcon from "@mui/icons-material/Add";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
+import NoteAddIcon from "@mui/icons-material/NoteAdd";
+import DeleteIcon from "@mui/icons-material/Delete";
+import EditIcon from "@mui/icons-material/Edit";
 
 interface TreeNode {
   name: string;
@@ -33,6 +46,7 @@ interface TreeNode {
 interface FileBrowserProps {
   onFilesSelected: (files: SelectedFile[]) => void;
   selectedFiles: SelectedFile[];
+  onRootPathChange?: (path: string) => void;
 }
 
 export interface SelectedFile {
@@ -41,11 +55,19 @@ export interface SelectedFile {
   content?: string;
 }
 
-function FileBrowser({ onFilesSelected, selectedFiles }: FileBrowserProps) {
+function FileBrowser({ onFilesSelected, selectedFiles, onRootPathChange }: FileBrowserProps) {
   const [rootPath, setRootPath] = useState<string>("");
   const [treeData, setTreeData] = useState<TreeNode | null>(null);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [newFileDialogOpen, setNewFileDialogOpen] = useState(false);
+  const [newFileName, setNewFileName] = useState("");
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; node: TreeNode } | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [fileToDelete, setFileToDelete] = useState<TreeNode | null>(null);
+  const [renameDialogOpen, setRenameDialogOpen] = useState(false);
+  const [fileToRename, setFileToRename] = useState<TreeNode | null>(null);
+  const [newRenameValue, setNewRenameValue] = useState("");
 
   const handleSelectDirectory = async () => {
     try {
@@ -56,6 +78,9 @@ function FileBrowser({ onFilesSelected, selectedFiles }: FileBrowserProps) {
 
       if (selected && typeof selected === "string") {
         setRootPath(selected);
+        if (onRootPathChange) {
+          onRootPathChange(selected);
+        }
         await loadDirectoryTree(selected);
       }
     } catch (error) {
@@ -105,6 +130,82 @@ function FileBrowser({ onFilesSelected, selectedFiles }: FileBrowserProps) {
     return selectedFiles.some((f) => f.path === path);
   };
 
+  const handleNewFile = async () => {
+    if (!rootPath || !newFileName.trim()) return;
+
+    try {
+      const filePath = `${rootPath}/${newFileName.trim()}`;
+      await invoke("create_file", { path: filePath, content: "" });
+
+      // Reload the directory tree
+      await loadDirectoryTree(rootPath);
+
+      // Close dialog and reset
+      setNewFileDialogOpen(false);
+      setNewFileName("");
+    } catch (error) {
+      console.error("Failed to create file:", error);
+      alert(`Failed to create file: ${error}`);
+    }
+  };
+
+  const handleDeleteFile = async () => {
+    if (!fileToDelete) return;
+
+    try {
+      await invoke("delete_file", { path: fileToDelete.path });
+
+      // Reload the directory tree
+      await loadDirectoryTree(rootPath);
+
+      // Close dialog
+      setDeleteDialogOpen(false);
+      setFileToDelete(null);
+    } catch (error) {
+      console.error("Failed to delete file:", error);
+      alert(`Failed to delete file: ${error}`);
+    }
+  };
+
+  const handleRenameFile = async () => {
+    if (!fileToRename || !newRenameValue.trim()) return;
+
+    try {
+      const dirPath = fileToRename.path.substring(0, fileToRename.path.lastIndexOf('/'));
+      const newPath = `${dirPath}/${newRenameValue.trim()}`;
+
+      await invoke("rename_file", { oldPath: fileToRename.path, newPath });
+
+      // Reload the directory tree
+      await loadDirectoryTree(rootPath);
+
+      // Close dialog and reset
+      setRenameDialogOpen(false);
+      setFileToRename(null);
+      setNewRenameValue("");
+    } catch (error) {
+      console.error("Failed to rename file:", error);
+      alert(`Failed to rename file: ${error}`);
+    }
+  };
+
+  const handleContextMenu = (event: React.MouseEvent, node: TreeNode) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (node.is_dir) return; // Only show context menu for files
+
+    setContextMenu({
+      x: event.clientX,
+      y: event.clientY,
+      node,
+    });
+  };
+
+  const closeContextMenu = () => {
+    setContextMenu(null);
+  };
+
   const filterTree = (node: TreeNode, query: string): TreeNode | null => {
     if (!query) return node;
 
@@ -142,6 +243,7 @@ function FileBrowser({ onFilesSelected, selectedFiles }: FileBrowserProps) {
               py: 0.5,
             }}
             onClick={() => !node.is_dir && handleFileClick(node)}
+            onContextMenu={(e) => handleContextMenu(e, node)}
           >
             {node.is_dir ? (
               <FolderIcon fontSize="small" color="primary" />
@@ -172,7 +274,7 @@ function FileBrowser({ onFilesSelected, selectedFiles }: FileBrowserProps) {
     <Paper
       elevation={3}
       sx={{
-        width: 350,
+        width: "100%",
         height: "100%",
         display: "flex",
         flexDirection: "column",
@@ -184,14 +286,26 @@ function FileBrowser({ onFilesSelected, selectedFiles }: FileBrowserProps) {
           <Typography variant="h6" fontWeight="600">
             File Browser
           </Typography>
-          <Button
-            variant="contained"
-            size="small"
-            startIcon={<CreateNewFolderIcon />}
-            onClick={handleSelectDirectory}
-          >
-            Open
-          </Button>
+          <Box sx={{ display: "flex", gap: 1 }}>
+            {rootPath && (
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<AddIcon />}
+                onClick={() => setNewFileDialogOpen(true)}
+              >
+                New File
+              </Button>
+            )}
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={<CreateNewFolderIcon />}
+              onClick={handleSelectDirectory}
+            >
+              Open
+            </Button>
+          </Box>
         </Box>
 
         {rootPath && (
@@ -282,6 +396,120 @@ function FileBrowser({ onFilesSelected, selectedFiles }: FileBrowserProps) {
           </Box>
         </>
       )}
+
+      {/* Context Menu */}
+      <Menu
+        open={contextMenu !== null}
+        onClose={closeContextMenu}
+        anchorReference="anchorPosition"
+        anchorPosition={
+          contextMenu !== null
+            ? { top: contextMenu.y, left: contextMenu.x }
+            : undefined
+        }
+      >
+        <MenuItem
+          onClick={() => {
+            if (contextMenu) {
+              setFileToRename(contextMenu.node);
+              setNewRenameValue(contextMenu.node.name);
+              setRenameDialogOpen(true);
+            }
+            closeContextMenu();
+          }}
+        >
+          <ListItemIcon>
+            <EditIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Rename</ListItemText>
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            if (contextMenu) {
+              setFileToDelete(contextMenu.node);
+              setDeleteDialogOpen(true);
+            }
+            closeContextMenu();
+          }}
+        >
+          <ListItemIcon>
+            <DeleteIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Delete</ListItemText>
+        </MenuItem>
+      </Menu>
+
+      {/* New File Dialog */}
+      <Dialog open={newFileDialogOpen} onClose={() => setNewFileDialogOpen(false)}>
+        <DialogTitle>Create New File</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            margin="dense"
+            label="File Name"
+            fullWidth
+            value={newFileName}
+            onChange={(e) => setNewFileName(e.target.value)}
+            onKeyPress={(e) => {
+              if (e.key === "Enter") {
+                handleNewFile();
+              }
+            }}
+            placeholder="example.txt"
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setNewFileDialogOpen(false)}>Cancel</Button>
+          <Button onClick={handleNewFile} variant="contained">
+            Create
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Delete File Dialog */}
+      <Dialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)}>
+        <DialogTitle>Delete File</DialogTitle>
+        <DialogContent>
+          <Typography>
+            Are you sure you want to delete <strong>{fileToDelete?.name}</strong>?
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            This action cannot be undone.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteDialogOpen(false)}>Cancel</Button>
+          <Button onClick={handleDeleteFile} variant="contained" color="error">
+            Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Rename File Dialog */}
+      <Dialog open={renameDialogOpen} onClose={() => setRenameDialogOpen(false)}>
+        <DialogTitle>Rename File</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            margin="dense"
+            label="New File Name"
+            fullWidth
+            value={newRenameValue}
+            onChange={(e) => setNewRenameValue(e.target.value)}
+            onKeyPress={(e) => {
+              if (e.key === "Enter") {
+                handleRenameFile();
+              }
+            }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRenameDialogOpen(false)}>Cancel</Button>
+          <Button onClick={handleRenameFile} variant="contained">
+            Rename
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Paper>
   );
 }
