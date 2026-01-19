@@ -424,29 +424,34 @@ export function parseAIActions(response: string): { cleanedResponse: string; act
 
 // Execute an approved action
 export async function executeAction(action: AIAction): Promise<AIAction> {
-  const updatedAction = { ...action, status: "executing" as const };
+  console.log("[executeAction] Starting execution for:", action.type, action);
 
   try {
     switch (action.type) {
       case "read_file": {
+        console.log("[executeAction] Reading file:", action.filePath);
         const content = await invoke<string>("read_file_content", { path: action.filePath });
+        console.log("[executeAction] File read successfully, length:", content.length);
         return {
-          ...updatedAction,
+          ...action,
           status: "completed",
           result: content,
         };
       }
 
       case "write_file": {
+        console.log("[executeAction] Writing file:", action.filePath);
         await invoke("save_file_content", { path: action.filePath, content: action.content });
+        console.log("[executeAction] File written successfully");
         return {
-          ...updatedAction,
+          ...action,
           status: "completed",
           result: `File written successfully: ${action.filePath}`,
         };
       }
 
       case "edit_file": {
+        console.log("[executeAction] Editing file:", action.filePath);
         // First read the current content
         const currentContent = await invoke<string>("read_file_content", { path: action.filePath });
 
@@ -454,8 +459,9 @@ export async function executeAction(action: AIAction): Promise<AIAction> {
         if (action.oldContent && action.newContent) {
           const newFileContent = currentContent.replace(action.oldContent, action.newContent);
           await invoke("save_file_content", { path: action.filePath, content: newFileContent });
+          console.log("[executeAction] File edited successfully");
           return {
-            ...updatedAction,
+            ...action,
             status: "completed",
             result: `File edited successfully: ${action.filePath}`,
           };
@@ -465,12 +471,14 @@ export async function executeAction(action: AIAction): Promise<AIAction> {
       }
 
       case "run_command": {
+        console.log("[executeAction] Running command:", action.command);
         const result = await invoke<string>("execute_command", {
           command: action.command,
           cwd: action.workingDirectory || null,
         });
+        console.log("[executeAction] Command completed:", result);
         return {
-          ...updatedAction,
+          ...action,
           status: "completed",
           result,
         };
@@ -480,8 +488,9 @@ export async function executeAction(action: AIAction): Promise<AIAction> {
         throw new Error(`Unknown action type: ${action.type}`);
     }
   } catch (error: any) {
+    console.error("[executeAction] Error:", error);
     return {
-      ...updatedAction,
+      ...action,
       status: "failed",
       error: error.message || String(error),
     };

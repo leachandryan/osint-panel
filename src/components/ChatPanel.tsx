@@ -14,6 +14,7 @@ import {
   CircularProgress,
   Chip,
   Tooltip,
+  Button,
 } from "@mui/material";
 import {
   Send as SendIcon,
@@ -56,7 +57,7 @@ function ChatPanel({ username, selectedFiles = [], onClearSelectedFiles, workspa
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [selectedModel, setSelectedModel] = useState<"claude" | "gpt" | "gemini">("claude");
-  const [agentMode, setAgentMode] = useState(false);
+  const [agentMode, setAgentMode] = useState(true); // Agent mode on by default
   const [pendingActions, setPendingActions] = useState<AIAction[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const actionsContainerRef = useRef<HTMLDivElement>(null);
@@ -395,8 +396,14 @@ function ChatPanel({ username, selectedFiles = [], onClearSelectedFiles, workspa
 
   // AI Action handlers
   const handleApproveAction = async (actionId: string) => {
+    console.log("[AI Action] Approving action:", actionId);
     const action = pendingActions.find(a => a.id === actionId);
-    if (!action) return;
+    if (!action) {
+      console.error("[AI Action] Action not found:", actionId);
+      return;
+    }
+
+    console.log("[AI Action] Found action:", action);
 
     // Update status to executing
     setPendingActions(prev => prev.map(a =>
@@ -404,7 +411,9 @@ function ChatPanel({ username, selectedFiles = [], onClearSelectedFiles, workspa
     ));
 
     // Execute the action
+    console.log("[AI Action] Executing action...");
     const result = await executeAction(action);
+    console.log("[AI Action] Execution result:", result);
 
     // Update with result
     setPendingActions(prev => prev.map(a =>
@@ -698,21 +707,48 @@ Important:
         )}
       </Box>
 
-      {/* Pending Actions Panel - Above Input */}
-      {pendingActions.some(a => a.status === "pending") && (
+      {/* Actions Panel - Above Input */}
+      {pendingActions.length > 0 && (
         <Box
           ref={actionsContainerRef}
           sx={{
             p: 2,
             backgroundColor: "#1a1a1a",
-            borderTop: "2px solid #ffa726",
+            borderTop: pendingActions.some(a => a.status === "pending") ? "2px solid #ffa726" : "1px solid #3d3d3d",
+            maxHeight: "300px",
+            overflow: "auto",
           }}
         >
-          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
-            <Typography variant="subtitle2" sx={{ color: "#ffa726", fontWeight: 600 }}>
-              AI Requests Your Approval (Press Y to approve, N to reject)
-            </Typography>
-          </Box>
+          {pendingActions.some(a => a.status === "pending") && (
+            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+              <Typography variant="subtitle2" sx={{ color: "#ffa726", fontWeight: 600 }}>
+                AI Requests Your Approval (Press Y to approve, N to reject)
+              </Typography>
+              <Button
+                size="small"
+                variant="text"
+                onClick={() => setPendingActions([])}
+                sx={{ color: "#888", fontSize: "0.7rem" }}
+              >
+                Clear All
+              </Button>
+            </Box>
+          )}
+          {!pendingActions.some(a => a.status === "pending") && (
+            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+              <Typography variant="subtitle2" sx={{ color: "#888", fontWeight: 600 }}>
+                Completed Actions
+              </Typography>
+              <Button
+                size="small"
+                variant="text"
+                onClick={() => setPendingActions([])}
+                sx={{ color: "#888", fontSize: "0.7rem" }}
+              >
+                Clear
+              </Button>
+            </Box>
+          )}
           <AIActionsPanel
             actions={pendingActions}
             onApprove={handleApproveAction}
