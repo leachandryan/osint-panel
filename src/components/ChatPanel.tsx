@@ -59,6 +59,34 @@ function ChatPanel({ username, selectedFiles = [], onClearSelectedFiles, workspa
   const [agentMode, setAgentMode] = useState(false);
   const [pendingActions, setPendingActions] = useState<AIAction[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const actionsContainerRef = useRef<HTMLDivElement>(null);
+
+  // Keyboard shortcuts for approving/rejecting actions (Y/N)
+  useEffect(() => {
+    const hasPendingActions = pendingActions.some(a => a.status === "pending");
+    if (!hasPendingActions) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't trigger if typing in an input field
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        return;
+      }
+
+      const firstPendingAction = pendingActions.find(a => a.status === "pending");
+      if (!firstPendingAction) return;
+
+      if (e.key === "y" || e.key === "Y") {
+        e.preventDefault();
+        handleApproveAction(firstPendingAction.id);
+      } else if (e.key === "n" || e.key === "N") {
+        e.preventDefault();
+        handleRejectAction(firstPendingAction.id);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [pendingActions]);
 
   useEffect(() => {
     scrollToBottom();
@@ -525,19 +553,6 @@ Important:
         </FormControl>
       </Box>
 
-      {/* Pending Actions Panel */}
-      {pendingActions.length > 0 && (
-        <Box sx={{ p: 2, borderBottom: "1px solid #3d3d3d" }}>
-          <AIActionsPanel
-            actions={pendingActions}
-            onApprove={handleApproveAction}
-            onReject={handleRejectAction}
-            onApproveAll={handleApproveAllActions}
-            onRejectAll={handleRejectAllActions}
-          />
-        </Box>
-      )}
-
       {/* Messages Area */}
       <Box
         sx={{
@@ -682,6 +697,31 @@ Important:
           </>
         )}
       </Box>
+
+      {/* Pending Actions Panel - Above Input */}
+      {pendingActions.some(a => a.status === "pending") && (
+        <Box
+          ref={actionsContainerRef}
+          sx={{
+            p: 2,
+            backgroundColor: "#1a1a1a",
+            borderTop: "2px solid #ffa726",
+          }}
+        >
+          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+            <Typography variant="subtitle2" sx={{ color: "#ffa726", fontWeight: 600 }}>
+              AI Requests Your Approval (Press Y to approve, N to reject)
+            </Typography>
+          </Box>
+          <AIActionsPanel
+            actions={pendingActions}
+            onApprove={handleApproveAction}
+            onReject={handleRejectAction}
+            onApproveAll={handleApproveAllActions}
+            onRejectAll={handleRejectAllActions}
+          />
+        </Box>
+      )}
 
       {/* Input Area */}
       <Box

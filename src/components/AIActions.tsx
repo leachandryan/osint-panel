@@ -282,7 +282,7 @@ function ActionCard({ action, onApprove, onReject }: {
             onClick={onApprove}
             sx={{ flex: 1 }}
           >
-            Approve
+            Approve (Y)
           </Button>
           <Button
             size="small"
@@ -292,7 +292,7 @@ function ActionCard({ action, onApprove, onReject }: {
             onClick={onReject}
             sx={{ flex: 1 }}
           >
-            Reject
+            Reject (N)
           </Button>
         </Box>
       )}
