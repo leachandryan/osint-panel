@@ -422,8 +422,15 @@ export function parseAIActions(response: string): { cleanedResponse: string; act
   return { cleanedResponse, actions };
 }
 
+// Type for terminal execute function
+export type TerminalExecuteFn = (command: string, cwd?: string) => Promise<string>;
+
 // Execute an approved action
-export async function executeAction(action: AIAction): Promise<AIAction> {
+// Optional terminalExecute function allows commands to run in the visible terminal
+export async function executeAction(
+  action: AIAction,
+  terminalExecute?: TerminalExecuteFn
+): Promise<AIAction> {
   console.log("[executeAction] Starting execution for:", action.type, action);
 
   try {
@@ -472,10 +479,23 @@ export async function executeAction(action: AIAction): Promise<AIAction> {
 
       case "run_command": {
         console.log("[executeAction] Running command:", action.command);
-        const result = await invoke<string>("execute_command", {
-          command: action.command,
-          cwd: action.workingDirectory || null,
-        });
+        let result: string;
+
+        // Use terminal if available, otherwise fall back to direct invoke
+        if (terminalExecute) {
+          console.log("[executeAction] Executing in visible terminal panel");
+          result = await terminalExecute(
+            action.command!,
+            action.workingDirectory
+          );
+        } else {
+          console.log("[executeAction] Executing via direct invoke (no terminal)");
+          result = await invoke<string>("execute_command", {
+            command: action.command,
+            cwd: action.workingDirectory || null,
+          });
+        }
+
         console.log("[executeAction] Command completed:", result);
         return {
           ...action,

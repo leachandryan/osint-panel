@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { Box, IconButton, Typography, Tabs, Tab } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
@@ -10,6 +10,7 @@ import { ClipboardAddon } from "@xterm/addon-clipboard";
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import "@xterm/xterm/css/xterm.css";
+import { useTerminal } from "../contexts/TerminalContext";
 
 interface TerminalProps {
   workingDirectory?: string;
@@ -37,6 +38,82 @@ function Terminal({ workingDirectory, onToggleCollapse, isCollapsed }: TerminalP
   const [activeTerminalId, setActiveTerminalId] = useState<string | null>(null);
   const [initialCwd, setInitialCwd] = useState<string>("");
   const terminalCounter = useRef(1);
+  const terminalsRef = useRef<TerminalInstance[]>([]);
+  const { registerExecuteCommand } = useTerminal();
+
+  // Keep terminalsRef in sync with terminals state
+  useEffect(() => {
+    terminalsRef.current = terminals;
+  }, [terminals]);
+
+  // Function to execute a command in the active terminal from external sources (like AI)
+  const executeCommandInTerminal = useCallback(async (command: string, cwd?: string): Promise<string> => {
+    const currentTerminals = terminalsRef.current;
+
+    // Find the active terminal or the first one
+    let targetTerminal = currentTerminals.find(t => t.id === activeTerminalId);
+    if (!targetTerminal && currentTerminals.length > 0) {
+      targetTerminal = currentTerminals[0];
+    }
+
+    if (!targetTerminal) {
+      throw new Error("No terminal available");
+    }
+
+    const xterm = targetTerminal.xterm;
+    const terminalId = targetTerminal.id;
+    const effectiveCwd = cwd || targetTerminal.cwd;
+
+    // Write the command to the terminal (shows what AI is running)
+    xterm.write(`\r\n\x1b[36m[AI]\x1b[0m $ ${command}\r\n`);
+
+    // Detect service and update title
+    const detectedService = detectService(command);
+    if (detectedService) {
+      updateTerminalTitle(terminalId, detectedService);
+    }
+
+    setTerminalState(terminalId, 'running');
+
+    try {
+      // Enhance ls command with colors
+      let commandToExecute = command;
+      if (command.trim().match(/^ls(\s|$)/)) {
+        const lsArgs = command.trim().substring(2).trim();
+        commandToExecute = `ls --color=always -x ${lsArgs}`;
+      }
+
+      const output = await invoke<string>("execute_command", {
+        command: commandToExecute,
+        cwd: effectiveCwd,
+      });
+
+      if (output) {
+        const formattedOutput = output.replace(/\n/g, '\r\n');
+        xterm.write(formattedOutput);
+        if (!output.endsWith('\n')) {
+          xterm.write('\r\n');
+        }
+      }
+
+      setTerminalState(terminalId, 'idle');
+      xterm.write('$ ');
+
+      return output;
+    } catch (error: any) {
+      const errorMsg = error.message || String(error);
+      xterm.write(`\x1b[31mError: ${errorMsg}\x1b[0m\r\n`);
+      setTerminalState(terminalId, 'error');
+      setTimeout(() => setTerminalState(terminalId, 'idle'), 3000);
+      xterm.write('$ ');
+      throw error;
+    }
+  }, [activeTerminalId]);
+
+  // Register the execute function with the context
+  useEffect(() => {
+    registerExecuteCommand(executeCommandInTerminal);
+  }, [registerExecuteCommand, executeCommandInTerminal]);
 
   // Initialize with home directory or workspace directory
   useEffect(() => {

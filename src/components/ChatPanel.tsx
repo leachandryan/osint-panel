@@ -25,6 +25,7 @@ import {
 import { SelectedFile } from "./FileBrowser";
 import { config } from "../config";
 import { AIAction, AIActionsPanel, parseAIActions, executeAction } from "./AIActions";
+import { useTerminal } from "../contexts/TerminalContext";
 
 interface Message {
   id: string;
@@ -61,6 +62,7 @@ function ChatPanel({ username, selectedFiles = [], onClearSelectedFiles, workspa
   const [pendingActions, setPendingActions] = useState<AIAction[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const actionsContainerRef = useRef<HTMLDivElement>(null);
+  const { executeCommand: terminalExecuteCommand } = useTerminal();
 
   // Keyboard shortcuts for approving/rejecting actions (Y/N)
   useEffect(() => {
@@ -410,9 +412,9 @@ function ChatPanel({ username, selectedFiles = [], onClearSelectedFiles, workspa
       a.id === actionId ? { ...a, status: "executing" as const } : a
     ));
 
-    // Execute the action
+    // Execute the action - pass terminal execute function for commands
     console.log("[AI Action] Executing action...");
-    const result = await executeAction(action);
+    const result = await executeAction(action, terminalExecuteCommand);
     console.log("[AI Action] Execution result:", result);
 
     // Update with result

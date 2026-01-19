@@ -6,6 +6,7 @@ import FileBrowser, { SelectedFile } from "./FileBrowser";
 import CodeEditor from "./CodeEditor";
 import ChatPanel from "./ChatPanel";
 import Terminal from "./Terminal";
+import { TerminalProvider } from "../contexts/TerminalContext";
 
 interface EditorProps {
   username: string;
@@ -115,65 +116,67 @@ function Editor({ username }: EditorProps) {
   const activeFile = openFiles.find(f => f.path === activeFilePath);
 
   return (
-    <div style={{ width: '100%', height: '100%' }}>
-      <Allotment>
-        {/* File Browser - Left (Full Height) */}
-        <Allotment.Pane minSize={150} preferredSize={250}>
-          <FileBrowser
-            onFilesSelected={handleFilesSelected}
-            selectedFiles={selectedFiles}
-            onRootPathChange={setWorkspaceRoot}
-          />
-        </Allotment.Pane>
+    <TerminalProvider>
+      <div style={{ width: '100%', height: '100%' }}>
+        <Allotment>
+          {/* File Browser - Left (Full Height) */}
+          <Allotment.Pane minSize={150} preferredSize={250}>
+            <FileBrowser
+              onFilesSelected={handleFilesSelected}
+              selectedFiles={selectedFiles}
+              onRootPathChange={setWorkspaceRoot}
+            />
+          </Allotment.Pane>
 
-        {/* Middle Section: Editor on top, Terminal on bottom */}
-        <Allotment.Pane minSize={300}>
-          <Allotment vertical>
-            {/* Code Editor - Top */}
-            <Allotment.Pane minSize={200}>
-              <CodeEditor
-                openFiles={openFiles}
-                activeFile={activeFile}
-                onFileSelect={setActiveFilePath}
-                onFileClose={handleFileClose}
-                onContentChange={handleContentChange}
-              />
-            </Allotment.Pane>
+          {/* Middle Section: Editor on top, Terminal on bottom */}
+          <Allotment.Pane minSize={300}>
+            <Allotment vertical>
+              {/* Code Editor - Top */}
+              <Allotment.Pane minSize={200}>
+                <CodeEditor
+                  openFiles={openFiles}
+                  activeFile={activeFile}
+                  onFileSelect={setActiveFilePath}
+                  onFileClose={handleFileClose}
+                  onContentChange={handleContentChange}
+                />
+              </Allotment.Pane>
 
-            {/* Terminal - Bottom */}
-            <Allotment.Pane minSize={100} preferredSize={200}>
-              <Terminal
-                workingDirectory={workspaceRoot}
-                onToggleCollapse={() => setIsTerminalCollapsed(!isTerminalCollapsed)}
-                isCollapsed={false}
-              />
-            </Allotment.Pane>
-          </Allotment>
-        </Allotment.Pane>
+              {/* Terminal - Bottom */}
+              <Allotment.Pane minSize={100} preferredSize={200}>
+                <Terminal
+                  workingDirectory={workspaceRoot}
+                  onToggleCollapse={() => setIsTerminalCollapsed(!isTerminalCollapsed)}
+                  isCollapsed={false}
+                />
+              </Allotment.Pane>
+            </Allotment>
+          </Allotment.Pane>
 
-        {/* Chat Panel - Right (Full Height) */}
-        <Allotment.Pane minSize={250} preferredSize={350}>
-          <ChatPanel
-            username={username}
-            selectedFiles={selectedFiles}
-            onClearSelectedFiles={() => setSelectedFiles([])}
-            workspaceRoot={workspaceRoot}
-            onFileChanged={(path) => {
-              // Refresh the file if it's open in the editor
-              const openFile = openFiles.find(f => f.path === path);
-              if (openFile) {
-                // Re-read the file content
-                invoke<string>("read_file_content", { path }).then((content) => {
-                  setOpenFiles(openFiles.map(f =>
-                    f.path === path ? { ...f, content, savedContent: content, isDirty: false } : f
-                  ));
-                }).catch(console.error);
-              }
-            }}
-          />
-        </Allotment.Pane>
-      </Allotment>
-    </div>
+          {/* Chat Panel - Right (Full Height) */}
+          <Allotment.Pane minSize={250} preferredSize={350}>
+            <ChatPanel
+              username={username}
+              selectedFiles={selectedFiles}
+              onClearSelectedFiles={() => setSelectedFiles([])}
+              workspaceRoot={workspaceRoot}
+              onFileChanged={(path) => {
+                // Refresh the file if it's open in the editor
+                const openFile = openFiles.find(f => f.path === path);
+                if (openFile) {
+                  // Re-read the file content
+                  invoke<string>("read_file_content", { path }).then((content) => {
+                    setOpenFiles(openFiles.map(f =>
+                      f.path === path ? { ...f, content, savedContent: content, isDirty: false } : f
+                    ));
+                  }).catch(console.error);
+                }
+              }}
+            />
+          </Allotment.Pane>
+        </Allotment>
+      </div>
+    </TerminalProvider>
   );
 }
 
