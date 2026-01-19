@@ -16,6 +16,8 @@ import {
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import ClearIcon from "@mui/icons-material/Clear";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 
 interface SettingsProps {
   isOpen: boolean;
@@ -36,6 +38,11 @@ function Settings({ isOpen, onClose }: SettingsProps) {
   });
   const [loading, setLoading] = useState(false);
   const [saveStatus, setSaveStatus] = useState<string>("");
+  const [showKeys, setShowKeys] = useState<{ anthropic: boolean; openai: boolean; google: boolean }>({
+    anthropic: false,
+    openai: false,
+    google: false,
+  });
 
   useEffect(() => {
     if (isOpen) {
@@ -180,22 +187,31 @@ function Settings({ isOpen, onClose }: SettingsProps) {
             </Typography>
             <TextField
               fullWidth
-              type="password"
+              type={showKeys.anthropic ? "text" : "password"}
               value={apiKeys.anthropic}
               onChange={(e) => setApiKeys({ ...apiKeys, anthropic: e.target.value })}
               placeholder="sk-ant-..."
               error={!!getKeyValidationMessage("anthropic", apiKeys.anthropic)}
               helperText={getKeyValidationMessage("anthropic", apiKeys.anthropic)}
               InputProps={{
-                endAdornment: apiKeys.anthropic && (
+                endAdornment: (
                   <InputAdornment position="end">
                     <IconButton
-                      onClick={() => handleClear("anthropic")}
+                      onClick={() => setShowKeys({ ...showKeys, anthropic: !showKeys.anthropic })}
                       edge="end"
                       size="small"
                     >
-                      <ClearIcon fontSize="small" />
+                      {showKeys.anthropic ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
                     </IconButton>
+                    {apiKeys.anthropic && (
+                      <IconButton
+                        onClick={() => handleClear("anthropic")}
+                        edge="end"
+                        size="small"
+                      >
+                        <ClearIcon fontSize="small" />
+                      </IconButton>
+                    )}
                   </InputAdornment>
                 ),
               }}
@@ -211,22 +227,31 @@ function Settings({ isOpen, onClose }: SettingsProps) {
             </Typography>
             <TextField
               fullWidth
-              type="password"
+              type={showKeys.openai ? "text" : "password"}
               value={apiKeys.openai}
               onChange={(e) => setApiKeys({ ...apiKeys, openai: e.target.value })}
               placeholder="sk-..."
               error={!!getKeyValidationMessage("openai", apiKeys.openai)}
               helperText={getKeyValidationMessage("openai", apiKeys.openai)}
               InputProps={{
-                endAdornment: apiKeys.openai && (
+                endAdornment: (
                   <InputAdornment position="end">
                     <IconButton
-                      onClick={() => handleClear("openai")}
+                      onClick={() => setShowKeys({ ...showKeys, openai: !showKeys.openai })}
                       edge="end"
                       size="small"
                     >
-                      <ClearIcon fontSize="small" />
+                      {showKeys.openai ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
                     </IconButton>
+                    {apiKeys.openai && (
+                      <IconButton
+                        onClick={() => handleClear("openai")}
+                        edge="end"
+                        size="small"
+                      >
+                        <ClearIcon fontSize="small" />
+                      </IconButton>
+                    )}
                   </InputAdornment>
                 ),
               }}
@@ -242,22 +267,31 @@ function Settings({ isOpen, onClose }: SettingsProps) {
             </Typography>
             <TextField
               fullWidth
-              type="password"
+              type={showKeys.google ? "text" : "password"}
               value={apiKeys.google}
               onChange={(e) => setApiKeys({ ...apiKeys, google: e.target.value })}
               placeholder="Your Google API key"
               error={!!getKeyValidationMessage("google", apiKeys.google)}
               helperText={getKeyValidationMessage("google", apiKeys.google)}
               InputProps={{
-                endAdornment: apiKeys.google && (
+                endAdornment: (
                   <InputAdornment position="end">
                     <IconButton
-                      onClick={() => handleClear("google")}
+                      onClick={() => setShowKeys({ ...showKeys, google: !showKeys.google })}
                       edge="end"
                       size="small"
                     >
-                      <ClearIcon fontSize="small" />
+                      {showKeys.google ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
                     </IconButton>
+                    {apiKeys.google && (
+                      <IconButton
+                        onClick={() => handleClear("google")}
+                        edge="end"
+                        size="small"
+                      >
+                        <ClearIcon fontSize="small" />
+                      </IconButton>
+                    )}
                   </InputAdornment>
                 ),
               }}
